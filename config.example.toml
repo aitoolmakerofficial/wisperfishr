@@ -1,0 +1,33 @@
+# Copy to config.toml (next to where you run rustyfish) or pass --config <path>.
+
+model_dir = 'C:\models\stt\parakeet\parakeet-tdt-0.6b-v3\sherpa-onnx-int8'
+vad_model = 'C:\models\vad\silero\silero-vad\onnx\silero_vad.onnx'
+expected_language = "en"
+num_threads = 0          # 0 = logical cores / 2
+input_device = ""        # empty = system default
+
+[vad]
+threshold = 0.5
+min_silence_duration = 0.5
+min_speech_duration = 0.25
+max_speech_duration = 20.0
+
+# Used only by the first-launch download, after confirmation in the window.
+[download]
+vad_url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+
+[[download.model_files]]
+name = "encoder.int8.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/encoder.int8.onnx"
+
+[[download.model_files]]
+name = "decoder.int8.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/decoder.int8.onnx"
+
+[[download.model_files]]
+name = "joiner.int8.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/joiner.int8.onnx"
+
+[[download.model_files]]
+name = "tokens.txt"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/tokens.txt"

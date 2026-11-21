@@ -1,0 +1,3 @@
+# sherpa-onnx Windows static libs are built with /MT (static CRT); match it to avoid LNK4098.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

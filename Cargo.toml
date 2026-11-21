@@ -1,0 +1,31 @@
+[package]
+name = "rustyfish"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "CPU-only offline speech-to-text desktop app (Parakeet TDT via sherpa-onnx)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# UI
+eframe = "0.37"
+# Audio capture
+cpal = "0.18.2"
+# STT runtime: Parakeet transducer, Silero VAD, resampler.
+# Build is offline: native libs are taken from SHERPA_ONNX_LIB_DIR (see README).
+sherpa-onnx = { version = "2.0.2", default-features = false, features = ["static"] }
+# Resource metrics
+sysinfo = "0.40.4"
+# Config
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+# Errors / logging
+thiserror = "2"
+log = "0.4"
+# First-launch model download (only after explicit user confirmation)
+ureq = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

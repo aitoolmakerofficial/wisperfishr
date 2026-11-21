@@ -1,0 +1,447 @@
+//! egui window: record / stop, live transcript, language, model path, metrics.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+
+use crate::audio::{self, Capture};
+use crate::config::Config;
+use crate::download::{self, Progress};
+use crate::metrics::{Monitor, Snapshot};
+use crate::pipeline::{self, Command, Event, Worker};
+
+const LANGUAGES: &[(&str, &str)] = &[
+    ("en", "English"),
+    ("de", "German"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("el", "Greek"),
+    ("sk", "Slovak"),
+    ("ru", "Russian"),
+];
+
+enum ModelState {
+    NotLoaded,
+    Loading,
+    Ready { engine: String, load_secs: f32 },
+    Failed(String),
+}
+
+enum DownloadState {
+    Idle,
+    /// Waiting for the user to confirm.
+    Asking(Vec<(String, PathBuf)>),
+    Running { rx: Receiver<Progress>, line: String },
+}
+
+pub struct RustyfishApp {
+    cfg: Config,
+    cfg_path: PathBuf,
+    worker: Worker,
+    model: ModelState,
+    download: DownloadState,
+
+    capture: Option<Capture>,
+    /// Stop pressed; waiting for the worker to transcribe the tail.
+    finishing: bool,
+    speech: bool,
+
+    transcript: String,
+    audio_secs: f32,
+    decode_secs: f32,
+    last_rtf: Option<f32>,
+
+    devices: Vec<String>,
+    model_dir_edit: String,
+    vad_edit: String,
+
+    monitor: Monitor,
+    snapshot: Snapshot,
+    last_sample: Instant,
+
+    status: String,
+}
+
+impl RustyfishApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, cfg_path: PathBuf) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        let worker = pipeline::spawn(move || ctx.request_repaint());
+        let mut app = Self {
+            model_dir_edit: cfg.model_dir.display().to_string(),
+            vad_edit: cfg.vad_model.display().to_string(),
+            cfg,
+            cfg_path,
+            worker,
+            model: ModelState::NotLoaded,
+            download: DownloadState::Idle,
+            capture: None,
+            finishing: false,
+            speech: false,
+            transcript: String::new(),
+            audio_secs: 0.0,
+            decode_secs: 0.0,
+            last_rtf: None,
+            devices: audio::input_device_names(),
+            monitor: Monitor::new(),
+            snapshot: Snapshot::default(),
+            last_sample: Instant::now(),
+            status: String::new(),
+        };
+        app.load_or_ask();
+        app
+    }
+
+    fn load_or_ask(&mut self) {
+        let jobs = download::plan(&self.cfg);
+        if jobs.is_empty() {
+            self.model = ModelState::Loading;
+            let _ = self.worker.commands.send(Command::Load(self.cfg.clone()));
+        } else {
+            self.model = ModelState::NotLoaded;
+            self.download = DownloadState::Asking(jobs);
+        }
+    }
+
+    fn save_cfg(&mut self) {
+        if let Err(e) = self.cfg.save(&self.cfg_path) {
+            self.status = format!("could not save config: {e}");
+        }
+    }
+
+    fn recording(&self) -> bool {
+        self.capture.is_some()
+    }
+
+    fn start(&mut self) {
+        let (tx, rx) = mpsc::channel();
+        match audio::start(&self.cfg.input_device, tx) {
+            Ok(cap) => {
+                let _ = self.worker.commands.send(Command::Start {
+                    input_rate: cap.sample_rate,
+                    audio: rx,
+                });
+                self.status = format!("recording: {} @ {} Hz", cap.device_name, cap.sample_rate);
+                self.capture = Some(cap);
+            }
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+
+    fn stop(&mut self) {
+        // Dropping the stream stops capture; worker drains and flushes.
+        self.capture = None;
+        self.finishing = true;
+        let _ = self.worker.commands.send(Command::Stop);
+        self.status = "finishing transcription…".into();
+    }
+
+    fn poll_worker(&mut self) {
+        while let Ok(ev) = self.worker.events.try_recv() {
+            match ev {
+                Event::Loading => self.model = ModelState::Loading,
+                Event::Loaded { engine, load_secs } => {
+                    self.model = ModelState::Ready { engine, load_secs }
+                }
+                Event::LoadFailed(e) => self.model = ModelState::Failed(e),
+                Event::Speech(s) => self.speech = s,
+                Event::Segment(seg) => {
+                    if !self.transcript.is_empty() {
+                        self.transcript.push(' ');
+                    }
+                    self.transcript.push_str(&seg.text);
+                    self.audio_secs += seg.audio_secs;
+                    self.decode_secs += seg.decode_secs;
+                    self.last_rtf = Some(seg.rtf());
+                }
+                Event::SessionDone => {
+                    self.finishing = false;
+                    self.speech = false;
+                    self.status = "done".into();
+                }
+                Event::Error(e) => self.status = e,
+            }
+        }
+    }
+
+    fn poll_download(&mut self) {
+        let DownloadState::Running { rx, line } = &mut self.download else {
+            return;
+        };
+        let mut finished = None;
+        while let Ok(p) = rx.try_recv() {
+            match p {
+                Progress::File { name, done, total } => {
+                    let mib = done as f64 / 1048576.0;
+                    *line = match total {
+                        Some(t) => format!("{name}: {mib:.1} / {:.1} MiB", t as f64 / 1048576.0),
+                        None => format!("{name}: {mib:.1} MiB"),
+                    };
+                }
+                Progress::Finished => finished = Some(Ok(())),
+                Progress::Failed(e) => finished = Some(Err(e)),
+            }
+        }
+        match finished {
+            Some(Ok(())) => {
+                self.download = DownloadState::Idle;
+                self.status = "download complete".into();
+                self.load_or_ask();
+            }
+            Some(Err(e)) => {
+                self.download = DownloadState::Idle;
+                self.model = ModelState::Failed(e);
+            }
+            None => {}
+        }
+    }
+
+    fn sample_metrics(&mut self) {
+        if self.last_sample.elapsed() >= Duration::from_millis(500) {
+            self.snapshot = self.monitor.sample();
+            self.last_sample = Instant::now();
+        }
+    }
+
+    fn download_dialog(&mut self, ctx: &egui::Context) {
+        let DownloadState::Asking(jobs) = &self.download else {
+            return;
+        };
+        let mut decision = None;
+        egui::Window::new("Model files missing")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label("These files are not on disk. Download them now?");
+                ui.label("This is the only time rustyfish uses the network.");
+                ui.add_space(6.0);
+                for (url, dest) in jobs {
+                    ui.monospace(format!("{}\n  ← {url}", dest.display()));
+                }
+                ui.add_space(6.0);
+                ui.label("Or cancel and set existing paths below.");
+                ui.horizontal(|ui| {
+                    if ui.button("Download").clicked() {
+                        decision = Some(true);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        decision = Some(false);
+                    }
+                });
+            });
+        match decision {
+            Some(true) => {
+                let jobs = match std::mem::replace(&mut self.download, DownloadState::Idle) {
+                    DownloadState::Asking(j) => j,
+                    _ => unreachable!(),
+                };
+                let (tx, rx) = mpsc::channel();
+                let ctx = ctx.clone();
+                download::spawn(jobs, tx, move || ctx.request_repaint());
+                self.download = DownloadState::Running {
+                    rx,
+                    line: "starting…".into(),
+                };
+            }
+            Some(false) => {
+                self.download = DownloadState::Idle;
+                self.model = ModelState::Failed("model files missing; set paths and press Load".into());
+            }
+            None => {}
+        }
+    }
+
+    fn settings_ui(&mut self, ui: &mut egui::Ui) {
+        let busy = self.recording() || self.finishing;
+        ui.horizontal(|ui| {
+            ui.label("Expected language:");
+            let current = LANGUAGES
+                .iter()
+                .find(|(c, _)| *c == self.cfg.expected_language)
+                .map_or(self.cfg.expected_language.clone(), |(c, n)| format!("{n} ({c})"));
+            let mut changed = false;
+            egui::ComboBox::from_id_salt("lang")
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (code, name) in LANGUAGES {
+                        changed |= ui
+                            .selectable_value(
+                                &mut self.cfg.expected_language,
+                                (*code).to_owned(),
+                                format!("{name} ({code})"),
+                            )
+                            .changed();
+                    }
+                });
+            if changed {
+                self.save_cfg();
+            }
+            ui.weak("(metadata only: the model detects language itself)");
+        });
+
+        ui.horizontal(|ui| {
+            ui.label("Microphone:");
+            let current = if self.cfg.input_device.is_empty() {
+                "System default".to_owned()
+            } else {
+                self.cfg.input_device.clone()
+            };
+            let mut changed = false;
+            ui.add_enabled_ui(!busy, |ui| {
+                egui::ComboBox::from_id_salt("dev")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        changed |= ui
+                            .selectable_value(&mut self.cfg.input_device, String::new(), "System default")
+                            .changed();
+                        for d in &self.devices {
+                            changed |= ui
+                                .selectable_value(&mut self.cfg.input_device, d.clone(), d)
+                                .changed();
+                        }
+                    });
+            });
+            if changed {
+                self.save_cfg();
+            }
+            if ui.add_enabled(!busy, egui::Button::new("⟳")).clicked() {
+                self.devices = audio::input_device_names();
+            }
+        });
+
+        ui.horizontal(|ui| {
+            ui.label("Model dir:");
+            ui.add_enabled(!busy, egui::TextEdit::singleline(&mut self.model_dir_edit).desired_width(420.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("VAD model:");
+            ui.add_enabled(!busy, egui::TextEdit::singleline(&mut self.vad_edit).desired_width(420.0));
+            let loading = matches!(self.model, ModelState::Loading)
+                || matches!(self.download, DownloadState::Running { .. });
+            if ui.add_enabled(!busy && !loading, egui::Button::new("Load")).clicked() {
+                self.cfg.model_dir = PathBuf::from(self.model_dir_edit.trim());
+                self.cfg.vad_model = PathBuf::from(self.vad_edit.trim());
+                self.save_cfg();
+                self.load_or_ask();
+            }
+        });
+    }
+
+    fn status_ui(&self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            match &self.model {
+                ModelState::NotLoaded => ui.label("Model: not loaded"),
+                ModelState::Loading => ui.label("Model: loading…"),
+                ModelState::Ready { engine, load_secs } => {
+                    ui.label(format!("Model: {engine} (loaded in {load_secs:.1} s)"))
+                }
+                ModelState::Failed(e) => ui.colored_label(egui::Color32::LIGHT_RED, format!("Model: {e}")),
+            };
+        });
+        if let DownloadState::Running { line, .. } = &self.download {
+            ui.label(format!("Downloading: {line}"));
+        }
+        let s = &self.snapshot;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "CPU (process): {:.0}%   CPU (system): {:.0}%   RAM: {:.0} MiB",
+                s.process_cpu, s.system_cpu, s.process_mem_mib
+            ))
+            .on_hover_text("CPU is % of all logical cores (0–100%).");
+        });
+        ui.horizontal_wrapped(|ui| {
+            let total = pipeline::rtf(self.decode_secs, self.audio_secs);
+            ui.label(format!(
+                "Speech transcribed: {:.1} s   RTF total: {}   RTF last: {}",
+                self.audio_secs,
+                if self.audio_secs > 0.0 { format!("{total:.3}") } else { "—".into() },
+                self.last_rtf.map_or("—".into(), |r| format!("{r:.3}")),
+            ))
+            .on_hover_text("RTF = decode time / audio duration; below 1 is faster than real time.");
+        });
+        if !self.status.is_empty() {
+            ui.weak(&self.status);
+        }
+    }
+}
+
+impl eframe::App for RustyfishApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll_worker();
+        self.poll_download();
+        self.sample_metrics();
+        let ctx = ui.ctx().clone();
+        self.download_dialog(&ctx);
+
+        egui::Panel::top("controls").show(ui, |ui| {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let ready = matches!(self.model, ModelState::Ready { .. });
+                if self.recording() {
+                    if ui.button("⏹ Stop").clicked() {
+                        self.stop();
+                    }
+                    let (color, label) = if self.speech {
+                        (egui::Color32::LIGHT_GREEN, "● speech")
+                    } else {
+                        (egui::Color32::GRAY, "● listening")
+                    };
+                    ui.colored_label(color, label);
+                } else if ui
+                    .add_enabled(ready && !self.finishing, egui::Button::new("⏺ Record"))
+                    .clicked()
+                {
+                    self.start();
+                }
+                if self.finishing {
+                    ui.spinner();
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(!self.transcript.is_empty(), egui::Button::new("Copy"))
+                    .clicked()
+                {
+                    ui.ctx().copy_text(self.transcript.clone());
+                    self.status = "copied to clipboard".into();
+                }
+                if ui
+                    .add_enabled(!self.recording() && !self.finishing, egui::Button::new("Clear"))
+                    .clicked()
+                {
+                    self.transcript.clear();
+                    self.audio_secs = 0.0;
+                    self.decode_secs = 0.0;
+                    self.last_rtf = None;
+                }
+            });
+            ui.add_space(4.0);
+            self.settings_ui(ui);
+            ui.add_space(4.0);
+        });
+
+        egui::Panel::bottom("status").show(ui, |ui| {
+            ui.add_space(4.0);
+            self.status_ui(ui);
+            ui.add_space(4.0);
+        });
+
+        egui::CentralPanel::default().show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .stick_to_bottom(true)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.transcript)
+                            .hint_text("Transcript appears here while you speak.")
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(12),
+                    );
+                });
+        });
+
+        // Keep metrics and indicators fresh.
+        ui.ctx().request_repaint_after(Duration::from_millis(500));
+    }
+}
