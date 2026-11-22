@@ -1,0 +1,10 @@
+//! Feature providers (Art. 3): implementations of `core::interfaces` plus factories.
+
+pub mod capture;
+pub mod hotkey;
+pub mod metrics;
+pub mod models;
+pub mod preprocess;
+pub mod settings;
+pub mod stt;
+pub mod vad;

@@ -1,0 +1,60 @@
+//! Parakeet TDT 0.6B v3 (int8) via sherpa-onnx, CPU.
+
+use std::time::Instant;
+
+use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig};
+
+use crate::core::error::CoreError;
+use crate::core::interfaces::SttProvider;
+use crate::core::types::{Phrase, Segment, SttSettings, MODEL_SAMPLE_RATE, PARAKEET_FILES};
+
+pub struct ParakeetProvider {
+    recognizer: OfflineRecognizer,
+}
+
+impl ParakeetProvider {
+    pub fn load(s: &SttSettings) -> Result<Self, CoreError> {
+        let dir = &s.model_dir;
+        if let Some(missing) = PARAKEET_FILES.iter().map(|f| dir.join(f)).find(|p| !p.is_file()) {
+            return Err(CoreError::ModelFileMissing(missing));
+        }
+        let path = |f: &str| Some(dir.join(f).to_string_lossy().into_owned());
+        let mut rc = OfflineRecognizerConfig::default();
+        rc.model_config.transducer = OfflineTransducerModelConfig {
+            encoder: path("encoder.int8.onnx"),
+            decoder: path("decoder.int8.onnx"),
+            joiner: path("joiner.int8.onnx"),
+        };
+        rc.model_config.tokens = path("tokens.txt");
+        rc.model_config.model_type = Some("nemo_transducer".into());
+        rc.model_config.provider = Some("cpu".into());
+        rc.model_config.num_threads = s.effective_threads();
+        rc.decoding_method = Some("greedy_search".into());
+
+        let recognizer =
+            OfflineRecognizer::create(&rc).ok_or_else(|| CoreError::ModelLoad(dir.clone()))?;
+        Ok(Self { recognizer })
+    }
+}
+
+impl SttProvider for ParakeetProvider {
+    fn name(&self) -> &str {
+        "parakeet-tdt-0.6b-v3 (int8, sherpa-onnx, CPU)"
+    }
+
+    fn transcribe(&self, segment: &Segment) -> Result<Phrase, CoreError> {
+        let t = Instant::now();
+        let stream = self.recognizer.create_stream();
+        stream.accept_waveform(MODEL_SAMPLE_RATE as i32, &segment.samples_16k);
+        self.recognizer.decode(&stream);
+        let text = stream
+            .get_result()
+            .map(|r| r.text.trim().to_owned())
+            .ok_or_else(|| CoreError::Stt("recognizer returned no result".into()))?;
+        Ok(Phrase {
+            text,
+            audio_secs: segment.duration_secs(),
+            decode_secs: t.elapsed().as_secs_f32(),
+        })
+    }
+}

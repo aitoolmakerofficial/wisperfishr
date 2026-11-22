@@ -1,5 +1,7 @@
 //! Data that flows through the dictation pipeline and the event bus.
 
+use std::path::PathBuf;
+
 /// Sample rate required by the STT and VAD models.
 pub const MODEL_SAMPLE_RATE: u32 = 16_000;
 
@@ -65,9 +67,182 @@ pub struct MetricsSnapshot {
     pub process_mem_mib: f32,
 }
 
+/// A file to fetch during the first-launch download (only after user confirmation, Art. 8.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadJob {
+    pub url: String,
+    pub dest: PathBuf,
+}
+
+// ---------------------------------------------------------------------------
+// Settings (Art. 7). Plain data; persistence lives in features/settings.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settings {
+    /// Expected spoken language (ISO 639-1). Metadata only for engines without a language hint.
+    pub expected_language: String,
+    pub ui: UiSettings,
+    pub capture: CaptureSettings,
+    pub stt: SttSettings,
+    pub vad: VadSettings,
+    pub postprocess: PostProcessSettings,
+    pub clipboard: ClipboardSettings,
+    pub hotkey: HotkeySettings,
+    pub models: ModelsSettings,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiSettings {
+    pub clear_on_start: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CaptureSettings {
+    pub provider: String,
+    /// Input device name; empty = system default.
+    pub device: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SttSettings {
+    pub provider: String,
+    pub model_dir: PathBuf,
+    /// 0 = logical cores / 2 (at least 1).
+    pub num_threads: u32,
+}
+
+impl SttSettings {
+    pub fn effective_threads(&self) -> i32 {
+        if self.num_threads > 0 {
+            return self.num_threads as i32;
+        }
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        (cores / 2).max(1) as i32
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VadSettings {
+    pub provider: String,
+    pub model: PathBuf,
+    pub threshold: f32,
+    /// Silence (seconds) that closes a speech segment.
+    pub min_silence_duration: f32,
+    pub min_speech_duration: f32,
+    /// Hard cap for one segment (seconds) when the speaker never pauses.
+    pub max_speech_duration: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PostProcessSettings {
+    /// Provider names applied in order. Empty = no post-processing.
+    pub chain: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipboardSettings {
+    /// Copy the full transcript once after Stop (Art. 4.6).
+    pub auto_copy: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HotkeySettings {
+    /// e.g. "Ctrl+Shift+Space" or "F9". Empty = off.
+    pub binding: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelsSettings {
+    /// Files downloaded into `stt.model_dir`.
+    pub stt_files: Vec<DownloadSource>,
+    /// URL for `vad.model`.
+    pub vad_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadSource {
+    pub name: String,
+    pub url: String,
+}
+
+pub const PARAKEET_FILES: [&str; 4] = [
+    "encoder.int8.onnx",
+    "decoder.int8.onnx",
+    "joiner.int8.onnx",
+    "tokens.txt",
+];
+
+impl Default for Settings {
+    fn default() -> Self {
+        const HF: &str =
+            "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main";
+        Self {
+            expected_language: "en".into(),
+            ui: UiSettings { clear_on_start: true },
+            capture: CaptureSettings { provider: "cpal".into(), device: String::new() },
+            stt: SttSettings {
+                provider: "parakeet".into(),
+                model_dir: PathBuf::from("models/parakeet-tdt-0.6b-v3-int8"),
+                num_threads: 0,
+            },
+            vad: VadSettings {
+                provider: "silero".into(),
+                model: PathBuf::from("models/silero_vad.onnx"),
+                threshold: 0.5,
+                min_silence_duration: 0.5,
+                min_speech_duration: 0.25,
+                max_speech_duration: 20.0,
+            },
+            postprocess: PostProcessSettings::default(),
+            clipboard: ClipboardSettings { auto_copy: false },
+            hotkey: HotkeySettings { binding: "Ctrl+Shift+Space".into() },
+            models: ModelsSettings {
+                stt_files: PARAKEET_FILES
+                    .iter()
+                    .map(|n| DownloadSource { name: (*n).into(), url: format!("{HF}/{n}") })
+                    .collect(),
+                vad_url:
+                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+                        .into(),
+            },
+        }
+    }
+}
+
+impl Settings {
+    /// Missing model files and where to get them (first-launch download plan).
+    pub fn missing_downloads(&self) -> Vec<DownloadJob> {
+        let mut jobs: Vec<DownloadJob> = self
+            .models
+            .stt_files
+            .iter()
+            .map(|f| DownloadJob { url: f.url.clone(), dest: self.stt.model_dir.join(&f.name) })
+            .filter(|j| !j.dest.is_file())
+            .collect();
+        if !self.vad.model.is_file() {
+            jobs.push(DownloadJob { url: self.models.vad_url.clone(), dest: self.vad.model.clone() });
+        }
+        jobs
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threads_at_least_one() {
+        assert!(Settings::default().stt.effective_threads() >= 1);
+    }
+
+    #[test]
+    fn missing_downloads_lists_absent_files() {
+        let mut s = Settings::default();
+        s.stt.model_dir = PathBuf::from("this/does/not/exist");
+        s.vad.model = PathBuf::from("this/does/not/exist/vad.onnx");
+        assert_eq!(s.missing_downloads().len(), 5);
+    }
 
     #[test]
     fn rtf_basic() {

@@ -30,7 +30,7 @@ pub trait CaptureProvider: Send {
 
 /// Device audio → mono 16 kHz.
 pub trait ResamplerProvider: Send {
-    fn process(&mut self, frame: &AudioFrame) -> Vec<f32>;
+    fn process(&mut self, frame: &AudioFrame) -> Result<Vec<f32>, CoreError>;
     /// Return buffered tail at the end of a session and reset.
     fn flush(&mut self) -> Vec<f32>;
 }

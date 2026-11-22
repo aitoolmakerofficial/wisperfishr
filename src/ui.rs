@@ -6,11 +6,13 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::audio::{self, Capture};
-use crate::config::Config;
-use crate::download::{self, Progress};
-use crate::hotkey;
-use crate::metrics::{Monitor, Snapshot};
+use crate::core::interfaces::CaptureProvider;
+use crate::core::types::{rtf, DownloadJob, MetricsSnapshot, Settings};
+use crate::features::capture;
+use crate::features::hotkey;
+use crate::features::metrics::SysinfoProvider;
+use crate::features::models::{self, Progress};
+use crate::features::settings::TomlProvider;
 use crate::pipeline::{self, Command, Event, Worker};
 
 const LANGUAGES: &[(&str, &str)] = &[
@@ -33,18 +35,18 @@ enum ModelState {
 enum DownloadState {
     Idle,
     /// Waiting for the user to confirm.
-    Asking(Vec<(String, PathBuf)>),
+    Asking(Vec<DownloadJob>),
     Running { rx: Receiver<Progress>, line: String },
 }
 
 pub struct RustyfishApp {
-    cfg: Config,
-    cfg_path: PathBuf,
+    cfg: Settings,
+    store: TomlProvider,
     worker: Worker,
     model: ModelState,
     download: DownloadState,
 
-    capture: Option<Capture>,
+    capture: Option<Box<dyn CaptureProvider>>,
     /// Stop pressed; waiting for the worker to transcribe the tail.
     finishing: bool,
     speech: bool,
@@ -58,8 +60,8 @@ pub struct RustyfishApp {
     model_dir_edit: String,
     vad_edit: String,
 
-    monitor: Monitor,
-    snapshot: Snapshot,
+    monitor: SysinfoProvider,
+    snapshot: MetricsSnapshot,
     last_sample: Instant,
 
     status: String,
@@ -74,7 +76,7 @@ pub struct RustyfishApp {
 }
 
 impl RustyfishApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, cfg_path: PathBuf) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, cfg: Settings, store: TomlProvider) -> Self {
         let ctx = cc.egui_ctx.clone();
         let worker = pipeline::spawn(move || ctx.request_repaint());
         let (hotkey_tx, hotkey_rx) = mpsc::channel();
@@ -83,13 +85,13 @@ impl RustyfishApp {
             hotkey_tx,
             hotkey_rx,
             hotkey_reg: None,
-            hotkey_edit: cfg.hotkey.clone(),
+            hotkey_edit: cfg.hotkey.binding.clone(),
             hotkey_status: String::new(),
             clipboard: None,
-            model_dir_edit: cfg.model_dir.display().to_string(),
-            vad_edit: cfg.vad_model.display().to_string(),
+            model_dir_edit: cfg.stt.model_dir.display().to_string(),
+            vad_edit: cfg.vad.model.display().to_string(),
             cfg,
-            cfg_path,
+            store,
             worker,
             model: ModelState::NotLoaded,
             download: DownloadState::Idle,
@@ -100,9 +102,9 @@ impl RustyfishApp {
             audio_secs: 0.0,
             decode_secs: 0.0,
             last_rtf: None,
-            devices: audio::input_device_names(),
-            monitor: Monitor::new(),
-            snapshot: Snapshot::default(),
+            devices: capture::input_device_names(),
+            monitor: SysinfoProvider::new(),
+            snapshot: MetricsSnapshot::default(),
             last_sample: Instant::now(),
             status: String::new(),
         };
@@ -114,20 +116,17 @@ impl RustyfishApp {
     /// (Re)register the global hotkey from `cfg.hotkey`.
     fn apply_hotkey(&mut self) {
         self.hotkey_reg = None; // unregister the old one first
-        let text = self.cfg.hotkey.trim().to_owned();
-        if text.is_empty() {
-            self.hotkey_status = "off".into();
-            return;
-        }
-        let result = hotkey::parse(&text).and_then(|hk| {
-            let ctx = self.ctx.clone();
-            hotkey::register(hk, self.hotkey_tx.clone(), move || ctx.request_repaint())
-        });
-        match result {
-            Ok(reg) => {
+        let ctx = self.ctx.clone();
+        let tx = self.hotkey_tx.clone();
+        match hotkey::bind(&self.cfg.hotkey.binding, move || {
+            let _ = tx.send(());
+            ctx.request_repaint();
+        }) {
+            Ok(Some(reg)) => {
                 self.hotkey_reg = Some(reg);
                 self.hotkey_status = "active".into();
             }
+            Ok(None) => self.hotkey_status = "off".into(),
             Err(e) => self.hotkey_status = e,
         }
     }
@@ -148,7 +147,7 @@ impl RustyfishApp {
     }
 
     fn load_or_ask(&mut self) {
-        let jobs = download::plan(&self.cfg);
+        let jobs = self.cfg.missing_downloads();
         if jobs.is_empty() {
             self.model = ModelState::Loading;
             let _ = self.worker.commands.send(Command::Load(self.cfg.clone()));
@@ -159,7 +158,7 @@ impl RustyfishApp {
     }
 
     fn save_cfg(&mut self) {
-        if let Err(e) = self.cfg.save(&self.cfg_path) {
+        if let Err(e) = self.store.save(&self.cfg) {
             self.status = format!("could not save config: {e}");
         }
     }
@@ -169,17 +168,18 @@ impl RustyfishApp {
     }
 
     fn start(&mut self) {
-        if self.cfg.clear_on_start {
+        if self.cfg.ui.clear_on_start {
             self.clear_transcript();
         }
         let (tx, rx) = mpsc::channel();
-        match audio::start(&self.cfg.input_device, tx) {
-            Ok(cap) => {
-                let _ = self.worker.commands.send(Command::Start {
-                    input_rate: cap.sample_rate,
-                    audio: rx,
-                });
-                self.status = format!("recording: {} @ {} Hz", cap.device_name, cap.sample_rate);
+        let started = capture::create(&self.cfg.capture).and_then(|mut cap| {
+            let info = cap.start(tx)?;
+            Ok((cap, info))
+        });
+        match started {
+            Ok((cap, info)) => {
+                let _ = self.worker.commands.send(Command::Start { audio: rx });
+                self.status = format!("recording: {} @ {} Hz", info.device_name, info.sample_rate);
                 self.capture = Some(cap);
             }
             Err(e) => self.status = e.to_string(),
@@ -223,7 +223,7 @@ impl RustyfishApp {
                     self.audio_secs += seg.audio_secs;
                     self.decode_secs += seg.decode_secs;
                     self.last_rtf = Some(seg.rtf());
-                    if self.cfg.auto_copy {
+                    if self.cfg.clipboard.auto_copy {
                         self.status = match self.copy_to_clipboard() {
                             Ok(()) => "phrase recognized, transcript copied to clipboard".into(),
                             Err(e) => format!("clipboard error: {e}"),
@@ -292,8 +292,8 @@ impl RustyfishApp {
                 ui.label("These files are not on disk. Download them now?");
                 ui.label("This is the only time rustyfish uses the network.");
                 ui.add_space(6.0);
-                for (url, dest) in jobs {
-                    ui.monospace(format!("{}\n  ← {url}", dest.display()));
+                for job in jobs {
+                    ui.monospace(format!("{}\n  ← {}", job.dest.display(), job.url));
                 }
                 ui.add_space(6.0);
                 ui.label("Or cancel and set existing paths below.");
@@ -314,7 +314,7 @@ impl RustyfishApp {
                 };
                 let (tx, rx) = mpsc::channel();
                 let ctx = ctx.clone();
-                download::spawn(jobs, tx, move || ctx.request_repaint());
+                models::spawn(jobs, tx, move || ctx.request_repaint());
                 self.download = DownloadState::Running {
                     rx,
                     line: "starting…".into(),
@@ -358,10 +358,10 @@ impl RustyfishApp {
 
         ui.horizontal(|ui| {
             ui.label("Microphone:");
-            let current = if self.cfg.input_device.is_empty() {
+            let current = if self.cfg.capture.device.is_empty() {
                 "System default".to_owned()
             } else {
-                self.cfg.input_device.clone()
+                self.cfg.capture.device.clone()
             };
             let mut changed = false;
             ui.add_enabled_ui(!busy, |ui| {
@@ -369,11 +369,11 @@ impl RustyfishApp {
                     .selected_text(current)
                     .show_ui(ui, |ui| {
                         changed |= ui
-                            .selectable_value(&mut self.cfg.input_device, String::new(), "System default")
+                            .selectable_value(&mut self.cfg.capture.device, String::new(), "System default")
                             .changed();
                         for d in &self.devices {
                             changed |= ui
-                                .selectable_value(&mut self.cfg.input_device, d.clone(), d)
+                                .selectable_value(&mut self.cfg.capture.device, d.clone(), d)
                                 .changed();
                         }
                     });
@@ -382,7 +382,7 @@ impl RustyfishApp {
                 self.save_cfg();
             }
             if ui.add_enabled(!busy, egui::Button::new("⟳")).clicked() {
-                self.devices = audio::input_device_names();
+                self.devices = capture::input_device_names();
             }
         });
 
@@ -394,7 +394,7 @@ impl RustyfishApp {
                     .desired_width(180.0),
             );
             if ui.button("Apply").clicked() {
-                self.cfg.hotkey = self.hotkey_edit.trim().to_owned();
+                self.cfg.hotkey.binding = self.hotkey_edit.trim().to_owned();
                 self.save_cfg();
                 self.apply_hotkey();
             }
@@ -416,8 +416,8 @@ impl RustyfishApp {
             let loading = matches!(self.model, ModelState::Loading)
                 || matches!(self.download, DownloadState::Running { .. });
             if ui.add_enabled(!busy && !loading, egui::Button::new("Load")).clicked() {
-                self.cfg.model_dir = PathBuf::from(self.model_dir_edit.trim());
-                self.cfg.vad_model = PathBuf::from(self.vad_edit.trim());
+                self.cfg.stt.model_dir = PathBuf::from(self.model_dir_edit.trim());
+                self.cfg.vad.model = PathBuf::from(self.vad_edit.trim());
                 self.save_cfg();
                 self.load_or_ask();
             }
@@ -447,7 +447,7 @@ impl RustyfishApp {
             .on_hover_text("CPU is % of all logical cores (0–100%).");
         });
         ui.horizontal_wrapped(|ui| {
-            let total = pipeline::rtf(self.decode_secs, self.audio_secs);
+            let total = rtf(self.decode_secs, self.audio_secs);
             ui.label(format!(
                 "Speech transcribed: {:.1} s   RTF total: {}   RTF last: {}",
                 self.audio_secs,
@@ -516,7 +516,7 @@ impl eframe::App for RustyfishApp {
                     };
                 }
                 if ui
-                    .toggle_value(&mut self.cfg.auto_copy, "Auto-copy")
+                    .toggle_value(&mut self.cfg.clipboard.auto_copy, "Auto-copy")
                     .on_hover_text("Copy the transcript to the clipboard as soon as each phrase is recognized.")
                     .changed()
                 {
@@ -529,7 +529,7 @@ impl eframe::App for RustyfishApp {
                     self.clear_transcript();
                 }
                 if ui
-                    .toggle_value(&mut self.cfg.clear_on_start, "Clear on start")
+                    .toggle_value(&mut self.cfg.ui.clear_on_start, "Clear on start")
                     .on_hover_text("Clear the transcript when a new recording starts.")
                     .changed()
                 {

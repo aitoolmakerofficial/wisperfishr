@@ -1,48 +1,36 @@
-//! Process and system resource usage.
+//! Process and system resource usage via sysinfo.
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use ::sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Snapshot {
-    /// Process CPU, % of all logical cores (0..=100).
-    pub process_cpu: f32,
-    /// System CPU, % of all logical cores (0..=100).
-    pub system_cpu: f32,
-    /// Process resident memory, MiB.
-    pub process_mem_mib: f32,
-}
+use crate::core::types::MetricsSnapshot;
 
-pub struct Monitor {
+pub struct SysinfoProvider {
     /// None if the platform does not support sysinfo; metrics then stay at zero.
     sys: Option<System>,
     pid: Option<Pid>,
     cores: usize,
 }
 
-impl Monitor {
+impl SysinfoProvider {
     pub fn new() -> Self {
         let mut sys = System::new().ok();
         if let Some(s) = sys.as_mut() {
             s.refresh_cpu_usage();
         }
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         Self {
             sys,
-            pid: sysinfo::get_current_pid().ok(),
-            cores,
+            pid: ::sysinfo::get_current_pid().ok(),
+            cores: std::thread::available_parallelism().map_or(1, |n| n.get()),
         }
     }
 
     /// Call periodically (>= ~200 ms apart for meaningful CPU values).
-    pub fn sample(&mut self) -> Snapshot {
+    pub fn sample(&mut self) -> MetricsSnapshot {
         let Some(sys) = self.sys.as_mut() else {
-            return Snapshot::default();
+            return MetricsSnapshot::default();
         };
         sys.refresh_cpu_usage();
-        let mut snap = Snapshot {
-            system_cpu: sys.global_cpu_usage(),
-            ..Default::default()
-        };
+        let mut snap = MetricsSnapshot { system_cpu: sys.global_cpu_usage(), ..Default::default() };
         if let Some(pid) = self.pid {
             sys.refresh_processes_specifics(
                 ProcessesToUpdate::Some(&[pid]),

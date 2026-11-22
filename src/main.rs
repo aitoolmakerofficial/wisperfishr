@@ -1,15 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod audio;
-mod config;
-// Domain layer. Not wired into the app until plan steps 2–3; tests cover it now.
+// Domain layer. Partly unused until plan step 3 wires the dictation pipeline.
 #[allow(dead_code)]
 mod core;
-mod download;
-mod engine;
-mod error;
-mod hotkey;
-mod metrics;
+mod features;
 mod pipeline;
 mod ui;
 
@@ -32,12 +26,12 @@ fn config_path() -> PathBuf {
 
 fn main() -> eframe::Result {
     let path = config_path();
-    let cfg = match config::Config::load(&path) {
+    let store = features::settings::TomlProvider::new(path);
+    let cfg = match store.load() {
         Ok(c) => c,
         Err(e) => {
-            // Don't overwrite a broken user file; run with defaults and say so.
-            eprintln!("{e}; using defaults (file left untouched)");
-            config::Config::default()
+            eprintln!("{e}; using defaults");
+            core::types::Settings::default()
         }
     };
 
@@ -50,6 +44,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "rustyfish",
         options,
-        Box::new(move |cc| Ok(Box::new(ui::RustyfishApp::new(cc, cfg, path)))),
+        Box::new(move |cc| Ok(Box::new(ui::RustyfishApp::new(cc, cfg, store)))),
     )
 }
