@@ -57,7 +57,7 @@ fn wire(
 ) -> Result<ui::RustyfishApp, DynError> {
     let bus = EventBus::new();
     let ctx = cc.egui_ctx.clone();
-    let ui_events = bus.subscribe_with_waker(move || ctx.request_repaint());
+    let ui_events = bus.subscribe_with_waker(move || ui::request_repaint(&ctx));
     let (commands, command_rx) = CommandSender::channel();
 
     // Reactions (Art. 4.4).
