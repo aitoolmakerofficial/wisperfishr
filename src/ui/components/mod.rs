@@ -1,8 +1,10 @@
-//! Window components (Art. 6.4). Each renders a part of the view model and pushes
-//! `Command`s into the outbox; none touches providers or devices.
+//! Window components (Art. 6.4): one file per screen block. Each renders a part of the view
+//! model from widgets and pushes `Command`s into the outbox; none touches providers or devices.
+//! Colors and sizes come only from the theme.
 
-pub mod controls;
+pub mod action_bar;
+pub mod bottom_bar;
 pub mod download_dialog;
+pub mod header;
 pub mod settings_panel;
-pub mod status_bar;
 pub mod transcript;

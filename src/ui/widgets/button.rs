@@ -64,11 +64,12 @@ pub struct Button {
     icon: Option<Icon>,
     size: Size,
     enabled: bool,
+    min_width: f32,
 }
 
 impl Button {
     pub fn new(kind: Kind, text: impl Into<String>) -> Self {
-        Self { kind, text: text.into(), icon: None, size: Size::Default, enabled: true }
+        Self { kind, text: text.into(), icon: None, size: Size::Default, enabled: true, min_width: 0.0 }
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -86,13 +87,31 @@ impl Button {
         self
     }
 
+    /// Keeps the width stable when the label changes (Start/Stop).
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
+    }
+
+    /// Natural width of this button.
+    pub fn measure(&self, ui: &egui::Ui, theme: &UiTheme) -> f32 {
+        let (s, g) = (&theme.spacing, &theme.geometry);
+        let galley = ui.painter().layout_no_wrap(
+            self.text.clone(),
+            FontId::proportional(theme.typography.body),
+            Color32::PLACEHOLDER,
+        );
+        let icon_w = self.icon.map_or(0.0, |_| g.icon + s.sm);
+        let pad = if self.size == Size::Small { s.md } else { s.lg };
+        pad * 2.0 + icon_w + galley.size().x
+    }
+
     pub fn show(self, ui: &mut egui::Ui, theme: &UiTheme) -> Response {
         let (s, g, t) = (&theme.spacing, &theme.geometry, &theme.typography);
         let font = FontId::proportional(t.body);
         let galley = ui.painter().layout_no_wrap(self.text.clone(), font, Color32::PLACEHOLDER);
         let icon_w = self.icon.map_or(0.0, |_| g.icon + s.sm);
-        let pad = if self.size == Size::Small { s.md } else { s.lg };
-        let width = pad * 2.0 + icon_w + galley.size().x;
+        let width = self.measure(ui, theme).max(self.min_width);
         let size = egui::vec2(width, height(self.size, g));
 
         let sense = if self.enabled { Sense::click() } else { Sense::hover() };

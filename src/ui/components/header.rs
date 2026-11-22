@@ -1,0 +1,64 @@
+//! Header: logo, product name and tagline; model status chip and the settings gear.
+
+use eframe::egui::{self, RichText, Sense, Stroke, StrokeKind};
+
+use crate::ui::i18n::Strings;
+use crate::ui::theme::UiTheme;
+use crate::ui::view_model::{ModelState, ViewModel};
+use crate::ui::widgets::icon_button::IconButton;
+use crate::ui::widgets::icons::{self, Icon};
+use crate::ui::widgets::state::corner;
+use crate::ui::widgets::status_badge::{self, Tone};
+
+pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings) {
+    let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(g.control_default, g.control_default), Sense::hover());
+        ui.painter().rect(rect, corner(g.radius_control), p.accent_soft, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
+        let logo = egui::Rect::from_center_size(rect.center(), egui::vec2(g.icon * 1.5, g.icon * 1.5));
+        icons::paint(ui.painter(), logo, Icon::Logo, p.accent, g.icon_stroke);
+
+        ui.add_space(sp.xs);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.label(RichText::new(s.app_name).size(t.heading).color(p.text));
+            ui.label(RichText::new(s.tagline).size(t.caption).color(p.muted));
+        });
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if IconButton::new(Icon::Gear, s.settings).show(ui, theme).clicked() {
+                vm.settings_open = true;
+            }
+            let (tone, text, hint) = match &vm.model {
+                ModelState::NotLoaded | ModelState::Loading => (Tone::Busy, s.status_models_loading.to_owned(), None),
+                ModelState::Failed(e) => (Tone::Error, s.status_models_missing.to_owned(), Some(e.clone())),
+                ModelState::Ready { engine, load_secs } => (
+                    Tone::Done,
+                    short_engine(engine).to_owned(),
+                    Some(format!("{}: {engine} ({load_secs:.1} s)", s.status_model_ready)),
+                ),
+            };
+            let chip = status_badge::chip(ui, theme, tone, &text);
+            if let Some(hint) = hint {
+                chip.on_hover_text(hint);
+            }
+        });
+    });
+}
+
+/// `parakeet-tdt-0.6b-v3 (int8, sherpa-onnx, CPU)` → `parakeet-tdt-0.6b-v3`.
+fn short_engine(engine: &str) -> &str {
+    engine.split_whitespace().next().unwrap_or(engine)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engine_name_is_shortened() {
+        assert_eq!(short_engine("parakeet-tdt-0.6b-v3 (int8, sherpa-onnx, CPU)"), "parakeet-tdt-0.6b-v3");
+        assert_eq!(short_engine("x"), "x");
+        assert_eq!(short_engine(""), "");
+    }
+}

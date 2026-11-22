@@ -11,6 +11,10 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
   style adapter (`ui/theme`).
 - Optional `theme.toml` color overrides (`[ui] theme_file`, see `theme.example.toml`);
   invalid roles or colors are reported in the window and fall back to the default.
+- Main screen after the amber prototype: header with model status, Record/Stop with a live
+  level meter and timer, transcript block with per-phase empty states and counters, bottom
+  bar with Copy/Clear, metrics, local engine and hotkey.
+- Interface in Russian and English (`[ui] language`, default `ru`).
 
 ## [0.2.0] - 2026-11-22
 

@@ -118,6 +118,8 @@ pub struct LoggingSettings {
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiSettings {
     pub clear_on_start: bool,
+    /// Interface language: "ru" or "en".
+    pub language: String,
     /// Optional color overrides file; relative = next to the config. Empty = none.
     pub theme_file: PathBuf,
     /// Overrides read from `theme_file` at startup; not written back to the config.
@@ -257,6 +259,7 @@ impl Default for Settings {
             expected_language: "en".into(),
             ui: UiSettings {
                 clear_on_start: true,
+                language: "ru".into(),
                 theme_file: PathBuf::from(DEFAULT_THEME_FILE),
                 theme_colors: ThemeColors::default(),
             },

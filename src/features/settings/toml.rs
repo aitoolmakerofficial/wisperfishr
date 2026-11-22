@@ -130,6 +130,7 @@ struct FileV2 {
 #[serde(default)]
 struct UiV2 {
     clear_on_start: bool,
+    language: String,
     theme_file: PathBuf,
 }
 
@@ -226,7 +227,11 @@ impl From<&Settings> for FileV2 {
         Self {
             version: VERSION,
             expected_language: s.expected_language.clone(),
-            ui: UiV2 { clear_on_start: s.ui.clear_on_start, theme_file: s.ui.theme_file.clone() },
+            ui: UiV2 {
+                clear_on_start: s.ui.clear_on_start,
+                language: s.ui.language.clone(),
+                theme_file: s.ui.theme_file.clone(),
+            },
             features: FeaturesV2 {
                 capture: CaptureV2 { provider: s.capture.provider.clone(), device: s.capture.device.clone() },
                 stt: SttV2 {
@@ -274,6 +279,7 @@ impl From<FileV2> for Settings {
             expected_language: f.expected_language,
             ui: UiSettings {
                 clear_on_start: f.ui.clear_on_start,
+                language: f.ui.language,
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
             },

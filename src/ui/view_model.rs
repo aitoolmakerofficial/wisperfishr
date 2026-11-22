@@ -1,12 +1,15 @@
-//! Window state, built only from `Event`s (Art. 6.2), plus UI-local edit buffers.
+//! Window state, built only from `Event`s (Art. 6.2), plus UI-local state (edit buffers,
+//! which window is open).
 
 use std::time::{Duration, Instant};
 
 use crate::core::events::{Command, Event};
+use crate::core::types::{rtf, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
 
 /// Audio levels kept for the meter (more than its bars).
 pub const LEVEL_HISTORY: usize = 64;
-use crate::core::types::{rtf, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
+/// How long a notice ("Copied") stays visible.
+pub const NOTICE_TIME: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModelState {
@@ -20,6 +23,7 @@ pub enum ModelState {
 pub enum DownloadState {
     Hidden,
     Offer(Vec<DownloadJob>),
+    /// Progress line (file name and MiB), empty until the first progress event.
     Running(String),
 }
 
@@ -28,6 +32,29 @@ pub enum SessionState {
     Idle,
     Recording(CaptureInfo),
     Finishing,
+}
+
+/// What the window shows as its overall state (amber plan, section 3: state map).
+#[derive(Debug, Clone, PartialEq)]
+pub enum AppStatus {
+    ModelsLoading,
+    /// Download running; the progress line.
+    Downloading(String),
+    /// Models missing or failed to load; the reason.
+    ModelsMissing(String),
+    Ready,
+    Recording,
+    Finishing,
+    TextReady,
+    /// The last error; the transcript is kept.
+    Error(String),
+}
+
+/// Short-lived confirmations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    Copied,
+    DownloadComplete,
 }
 
 /// UI-local text fields; committed to settings by an explicit action.
@@ -44,7 +71,6 @@ pub struct ViewModel {
     pub model: ModelState,
     pub download: DownloadState,
     pub session: SessionState,
-    pub speech: bool,
 
     pub transcript: String,
     pub audio_secs: f32,
@@ -55,9 +81,11 @@ pub struct ViewModel {
     pub hotkey_active: bool,
     pub hotkey_status: String,
     pub edits: Edits,
+    pub settings_open: bool,
 
     pub metrics: MetricsSnapshot,
-    pub status: String,
+    last_error: Option<String>,
+    notice: Option<(Notice, Instant)>,
 
     /// Recent `AudioLevel` values of the current session, newest last.
     pub levels: Vec<f32>,
@@ -74,7 +102,6 @@ impl Default for ViewModel {
             model: ModelState::NotLoaded,
             download: DownloadState::Hidden,
             session: SessionState::Idle,
-            speech: false,
             transcript: String::new(),
             audio_secs: 0.0,
             decode_secs: 0.0,
@@ -83,8 +110,10 @@ impl Default for ViewModel {
             hotkey_active: false,
             hotkey_status: String::new(),
             edits: Edits::default(),
+            settings_open: false,
             metrics: MetricsSnapshot::default(),
-            status: String::new(),
+            last_error: None,
+            notice: None,
             levels: Vec::new(),
             recording_since: None,
             recorded: Duration::ZERO,
@@ -103,6 +132,33 @@ impl ViewModel {
 
     pub fn models_ready(&self) -> bool {
         matches!(self.model, ModelState::Ready { .. })
+    }
+
+    /// Record is available only with loaded models and no session running or finishing.
+    pub fn can_record(&self) -> bool {
+        self.models_ready() && !self.busy()
+    }
+
+    pub fn status(&self) -> AppStatus {
+        match (&self.session, &self.model, &self.download) {
+            (SessionState::Recording(_), ..) => AppStatus::Recording,
+            (SessionState::Finishing, ..) => AppStatus::Finishing,
+            (_, _, DownloadState::Running(line)) => AppStatus::Downloading(line.clone()),
+            (_, ModelState::Failed(e), _) => AppStatus::ModelsMissing(e.clone()),
+            (_, ModelState::NotLoaded | ModelState::Loading, _) => AppStatus::ModelsLoading,
+            _ => match &self.last_error {
+                Some(e) => AppStatus::Error(e.clone()),
+                None if !self.transcript.is_empty() => AppStatus::TextReady,
+                None => AppStatus::Ready,
+            },
+        }
+    }
+
+    /// The current notice, if still fresh.
+    pub fn notice(&self, now: Instant) -> Option<Notice> {
+        self.notice
+            .filter(|(_, at)| now.saturating_duration_since(*at) < NOTICE_TIME)
+            .map(|(n, _)| n)
     }
 
     pub fn rtf_total(&self) -> Option<f32> {
@@ -132,11 +188,12 @@ impl ViewModel {
         match event {
             Event::ModelsLoading => self.model = ModelState::Loading,
             Event::ModelsReady { engine, load_secs } => {
-                self.model = ModelState::Ready { engine, load_secs }
+                self.model = ModelState::Ready { engine, load_secs };
+                self.last_error = None;
             }
             Event::ModelsFailed(e) => self.model = ModelState::Failed(e),
             Event::DownloadOffer(jobs) => self.download = DownloadState::Offer(jobs),
-            Event::DownloadApproved(_) => self.download = DownloadState::Running("starting…".into()),
+            Event::DownloadApproved(_) => self.download = DownloadState::Running(String::new()),
             Event::DownloadProgress { name, done, total } => {
                 let mib = |b: u64| b as f64 / 1_048_576.0;
                 self.download = DownloadState::Running(match total {
@@ -146,7 +203,7 @@ impl ViewModel {
             }
             Event::DownloadFinished => {
                 self.download = DownloadState::Hidden;
-                self.status = "download complete".into();
+                self.notice = Some((Notice::DownloadComplete, now));
             }
             Event::DownloadFailed(e) => {
                 self.download = DownloadState::Hidden;
@@ -166,8 +223,8 @@ impl ViewModel {
                 self.hotkey_status = message;
             }
             Event::SessionStarted(info) => {
-                self.status = format!("recording: {} @ {} Hz", info.device_name, info.sample_rate);
                 self.session = SessionState::Recording(info);
+                self.last_error = None;
                 self.levels.clear();
                 self.recording_since = Some(now);
                 self.recorded = Duration::ZERO;
@@ -177,7 +234,7 @@ impl ViewModel {
                 let excess = self.levels.len().saturating_sub(LEVEL_HISTORY);
                 self.levels.drain(..excess);
             }
-            Event::SpeechActive(s) => self.speech = s,
+            Event::SpeechActive(_) => {}
             Event::PhraseReady(p) => {
                 if !self.transcript.is_empty() {
                     self.transcript.push(' ');
@@ -190,25 +247,26 @@ impl ViewModel {
             Event::SessionFinishing => {
                 self.stop_timer(now);
                 self.session = SessionState::Finishing;
-                self.status = "finishing transcription…".into();
             }
             Event::SessionStopped { .. } => {
                 self.stop_timer(now);
                 self.levels.clear();
                 self.session = SessionState::Idle;
-                self.speech = false;
-                self.status = "done".into();
             }
             Event::TranscriptCleared => {
                 self.transcript.clear();
                 self.audio_secs = 0.0;
                 self.decode_secs = 0.0;
                 self.last_rtf = None;
+                self.last_error = None;
             }
             Event::CopyRequested { .. } => {}
-            Event::Copied => self.status = "transcript copied to clipboard".into(),
+            Event::Copied => {
+                self.notice = Some((Notice::Copied, now));
+                self.last_error = None;
+            }
             Event::Metrics(m) => self.metrics = m,
-            Event::Error(e) => self.status = e,
+            Event::Error(e) => self.last_error = Some(e),
         }
     }
 
@@ -228,11 +286,20 @@ mod tests {
         Event::PhraseReady(Phrase { text: t.into(), audio_secs: 2.0, decode_secs: 0.5 })
     }
 
+    fn info() -> CaptureInfo {
+        CaptureInfo { device_name: "mic".into(), sample_rate: 48_000, channels: 1 }
+    }
+
+    fn ready() -> ViewModel {
+        let mut vm = ViewModel::default();
+        vm.apply(Event::ModelsReady { engine: "e".into(), load_secs: 1.0 });
+        vm
+    }
+
     #[test]
     fn session_lifecycle_and_transcript() {
         let mut vm = ViewModel::default();
-        let info = CaptureInfo { device_name: "mic".into(), sample_rate: 48_000, channels: 1 };
-        vm.apply(Event::SessionStarted(info));
+        vm.apply(Event::SessionStarted(info()));
         assert!(vm.recording());
         vm.apply(phrase("hello"));
         vm.apply(phrase("world"));
@@ -248,19 +315,70 @@ mod tests {
     }
 
     #[test]
+    fn status_follows_the_state_map() {
+        let mut vm = ViewModel::default();
+        assert_eq!(vm.status(), AppStatus::ModelsLoading);
+        assert!(!vm.can_record());
+        vm.apply(Event::ModelsFailed("no files".into()));
+        assert_eq!(vm.status(), AppStatus::ModelsMissing("no files".into()));
+        assert!(!vm.can_record());
+
+        let mut vm = ready();
+        assert_eq!(vm.status(), AppStatus::Ready);
+        assert!(vm.can_record());
+        vm.apply(Event::SessionStarted(info()));
+        assert_eq!(vm.status(), AppStatus::Recording);
+        vm.apply(phrase("hi"));
+        vm.apply(Event::SessionFinishing);
+        assert_eq!(vm.status(), AppStatus::Finishing);
+        assert!(!vm.can_record(), "no new recording while finishing");
+        vm.apply(Event::SessionStopped { transcript: "hi".into() });
+        assert_eq!(vm.status(), AppStatus::TextReady);
+    }
+
+    #[test]
+    fn errors_keep_the_transcript_and_clear_on_success() {
+        let mut vm = ready();
+        vm.apply(phrase("keep me"));
+        vm.apply(Event::Error("clipboard busy".into()));
+        assert_eq!(vm.status(), AppStatus::Error("clipboard busy".into()));
+        assert_eq!(vm.transcript, "keep me");
+        assert!(vm.can_record());
+        vm.apply(Event::Copied);
+        assert_eq!(vm.status(), AppStatus::TextReady);
+    }
+
+    #[test]
+    fn notice_expires() {
+        let mut vm = ready();
+        let t0 = Instant::now();
+        vm.apply_at(Event::Copied, t0);
+        assert_eq!(vm.notice(t0 + Duration::from_secs(1)), Some(Notice::Copied));
+        assert_eq!(vm.notice(t0 + NOTICE_TIME), None);
+    }
+
+    #[test]
+    fn download_progress_is_a_status() {
+        let mut vm = ViewModel::default();
+        vm.apply(Event::DownloadApproved(Vec::new()));
+        assert_eq!(vm.status(), AppStatus::Downloading(String::new()));
+        vm.apply(Event::DownloadProgress { name: "a.onnx".into(), done: 1_048_576, total: None });
+        assert_eq!(vm.status(), AppStatus::Downloading("a.onnx: 1.0 MiB".into()));
+    }
+
+    #[test]
     fn timer_runs_from_session_start_and_freezes_on_stop() {
         let mut vm = ViewModel::default();
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
-        let info = CaptureInfo { device_name: "mic".into(), sample_rate: 48_000, channels: 1 };
         assert_eq!(vm.elapsed_secs(at(0)), 0.0);
-        vm.apply_at(Event::SessionStarted(info.clone()), at(10));
+        vm.apply_at(Event::SessionStarted(info()), at(10));
         assert_eq!(vm.elapsed_secs(at(75)), 65.0);
         vm.apply_at(Event::SessionFinishing, at(80));
         vm.apply_at(Event::SessionStopped { transcript: String::new() }, at(82));
         assert_eq!(vm.elapsed_secs(at(500)), 70.0);
         // A new session starts from zero.
-        vm.apply_at(Event::SessionStarted(info), at(600));
+        vm.apply_at(Event::SessionStarted(info()), at(600));
         assert_eq!(vm.elapsed_secs(at(600)), 0.0);
     }
 
@@ -272,8 +390,7 @@ mod tests {
         }
         assert_eq!(vm.levels.len(), LEVEL_HISTORY);
         assert_eq!(vm.levels.last(), Some(&((LEVEL_HISTORY + 9) as f32 / 100.0)));
-        let info = CaptureInfo { device_name: "mic".into(), sample_rate: 48_000, channels: 1 };
-        vm.apply(Event::SessionStarted(info));
+        vm.apply(Event::SessionStarted(info()));
         assert!(vm.levels.is_empty());
     }
 

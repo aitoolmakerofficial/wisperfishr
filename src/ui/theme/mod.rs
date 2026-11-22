@@ -102,4 +102,6 @@ pub struct Geometry {
     /// Width of path fields (model paths).
     pub path_field_width: f32,
     pub select_width: f32,
+    /// Compact select (speech language code in the action bar).
+    pub select_compact_width: f32,
 }

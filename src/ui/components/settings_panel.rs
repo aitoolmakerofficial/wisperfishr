@@ -1,4 +1,5 @@
-//! Language, microphone, hotkey and model paths.
+//! Transitional settings form shown by the gear (amber step 4); replaced by the sectioned
+//! settings window in step 5.
 
 use std::path::PathBuf;
 
@@ -10,7 +11,7 @@ use crate::ui::view_model::{DownloadState, ModelState, ViewModel};
 use crate::ui::widgets::button::{Button, Kind};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::Icon;
-use crate::ui::widgets::{select, text_input};
+use crate::ui::widgets::{select, text_input, toggle};
 
 const LANGUAGES: &[(&str, &str)] = &[
     ("en", "English"),
@@ -31,11 +32,26 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, out: &mut Ve
     let g = &theme.geometry;
 
     ui.horizontal(|ui| {
+        let mut auto = settings.clipboard.auto_copy;
+        if toggle::show(ui, theme, &mut auto, "Auto-copy after Stop", true).changed() {
+            out.extend(vm.change_settings(|s| s.clipboard.auto_copy = auto));
+        }
+        let mut clear = settings.ui.clear_on_start;
+        if toggle::show(ui, theme, &mut clear, "Clear on start", true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.clear_on_start = clear));
+        }
+    });
+
+    ui.horizontal(|ui| {
         ui.label("Expected language:");
         let options: Vec<(String, String)> =
             LANGUAGES.iter().map(|(c, n)| ((*c).to_owned(), format!("{n} ({c})"))).collect();
         let mut lang = settings.expected_language.clone();
-        if select::show(ui, theme, "lang", &mut lang, &options, &settings.expected_language, g.select_width) {
+        let shown = options
+            .iter()
+            .find(|(c, _)| *c == lang)
+            .map_or_else(|| lang.clone(), |(_, n)| n.clone());
+        if select::show(ui, theme, "lang", &mut lang, &options, &shown, g.select_width).changed() {
             out.extend(vm.change_settings(|s| s.expected_language = lang));
         }
         ui.weak("(metadata only: the model detects language itself)");
@@ -46,10 +62,12 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, out: &mut Ve
         let mut options = vec![(String::new(), "System default".to_owned())];
         options.extend(vm.devices.iter().map(|d| (d.clone(), d.clone())));
         let mut device = settings.capture.device.clone();
+        let shown = options
+            .iter()
+            .find(|(d, _)| *d == device)
+            .map_or_else(|| device.clone(), |(_, n)| n.clone());
         let changed = ui
-            .add_enabled_ui(!busy, |ui| {
-                select::show(ui, theme, "dev", &mut device, &options, &settings.capture.device, g.select_width)
-            })
+            .add_enabled_ui(!busy, |ui| select::show(ui, theme, "dev", &mut device, &options, &shown, g.select_width).changed())
             .inner;
         if changed {
             out.extend(vm.change_settings(|s| s.capture.device = device));

@@ -1,0 +1,58 @@
+use super::{Lang, Strings};
+
+pub static STRINGS: Strings = Strings {
+    lang: Lang::En,
+
+    app_name: "RustyFish",
+    tagline: "Private Transcriber",
+    settings: "Settings",
+
+    record_start: "Start recording",
+    record_stop: "Stop recording",
+    speech_language: "Expected speech language (metadata: the model detects the language itself)",
+
+    status_models_loading: "Loading model…",
+    status_models_missing: "Model not found",
+    status_ready: "Ready to record",
+    status_recording: "Recording",
+    status_finishing: "Processing…",
+    status_text_ready: "Text ready",
+    status_model_ready: "Model loaded",
+    status_downloading: "Downloading model…",
+
+    transcript: "Transcript",
+    mode: "By pauses · while recording",
+    words: ["word", "words", "words"],
+    chars: ["character", "characters", "characters"],
+    empty_loading_title: "Loading the model",
+    empty_loading_body: "This takes a few seconds. Everything runs locally, offline.",
+    empty_missing_title: "Model not found",
+    empty_missing_action: "Settings → Models",
+    empty_ready_title: "Speak — RustyFish does the rest",
+    empty_ready_body: "Press “Start recording” or the hotkey. Text appears here phrase by phrase, after each pause.",
+    empty_recording_title: "Listening…",
+    empty_recording_body: "Text appears after the first pause in speech.",
+    empty_finishing_title: "Processing…",
+    empty_finishing_body: "Transcribing the last phrase.",
+    empty_downloading_title: "Downloading the model",
+    empty_error_title: "Something went wrong",
+
+    copy: "Copy",
+    clear: "Clear",
+    copied: "Copied",
+    download_complete: "Download complete",
+    metric_cpu: "CPU",
+    metric_ram: "RAM",
+    metric_rtf: "RTF",
+    metrics_hint: "CPU is % of all logical cores. RTF = decode time / speech duration; below 1 is faster than real time.",
+    footer_local: "Local, offline",
+    footer_hotkey: "Record",
+    footer_hotkey_off: "Hotkey off",
+
+    download_title: "Model files missing",
+    download_question: "These files are not on disk. Download them now?",
+    download_network_note: "This is the only time RustyFish uses the network.",
+    download_or_cancel: "Or cancel and set paths to your own files in Settings.",
+    download: "Download",
+    cancel: "Cancel",
+};

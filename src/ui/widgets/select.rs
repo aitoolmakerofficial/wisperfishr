@@ -5,26 +5,22 @@ use eframe::egui;
 use super::icons::{self, Icon};
 use crate::ui::theme::UiTheme;
 
-/// Shows `options` as (value, label); returns `true` when the user picked another value.
-/// `fallback` is shown when the current value is not among the options.
+/// Shows `options` as (value, label) in the popup and `shown` in the closed box. The
+/// response is the box; `changed()` is set when the user picked another value.
 pub fn show<T: PartialEq + Clone>(
     ui: &mut egui::Ui,
     theme: &UiTheme,
     id_salt: &str,
     value: &mut T,
     options: &[(T, String)],
-    fallback: &str,
+    shown: &str,
     width: f32,
-) -> bool {
-    let current = options
-        .iter()
-        .find(|(v, _)| v == value)
-        .map_or_else(|| fallback.to_owned(), |(_, label)| label.clone());
+) -> egui::Response {
     let (icon_side, icon_stroke) = (theme.geometry.icon, theme.geometry.icon_stroke);
     let before = value.clone();
-    egui::ComboBox::from_id_salt(id_salt)
+    let mut response = egui::ComboBox::from_id_salt(id_salt)
         .width(width)
-        .selected_text(current)
+        .selected_text(shown.to_owned())
         .icon(move |ui, rect, visuals, _open| {
             let r = egui::Rect::from_center_size(rect.center(), egui::vec2(icon_side, icon_side));
             icons::paint(ui.painter(), r, Icon::ChevronDown, visuals.fg_stroke.color, icon_stroke);
@@ -33,6 +29,10 @@ pub fn show<T: PartialEq + Clone>(
             for (v, label) in options {
                 ui.selectable_value(value, v.clone(), label);
             }
-        });
-    *value != before
+        })
+        .response;
+    if *value != before {
+        response.mark_changed();
+    }
+    response
 }

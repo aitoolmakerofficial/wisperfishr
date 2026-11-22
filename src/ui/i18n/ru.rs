@@ -1,0 +1,58 @@
+use super::{Lang, Strings};
+
+pub static STRINGS: Strings = Strings {
+    lang: Lang::Ru,
+
+    app_name: "RustyFish",
+    tagline: "Приватный транскрайбер",
+    settings: "Настройки",
+
+    record_start: "Начать запись",
+    record_stop: "Остановить запись",
+    speech_language: "Ожидаемый язык речи (метаданные: модель определяет язык сама)",
+
+    status_models_loading: "Загрузка модели…",
+    status_models_missing: "Модель не найдена",
+    status_ready: "Готово к записи",
+    status_recording: "Идёт запись",
+    status_finishing: "Обработка…",
+    status_text_ready: "Текст готов",
+    status_model_ready: "Модель загружена",
+    status_downloading: "Скачивание модели…",
+
+    transcript: "Транскрипция",
+    mode: "По паузам · во время записи",
+    words: ["слово", "слова", "слов"],
+    chars: ["символ", "символа", "символов"],
+    empty_loading_title: "Загружаем модель",
+    empty_loading_body: "Это займёт несколько секунд. Всё работает локально, без сети.",
+    empty_missing_title: "Модель не найдена",
+    empty_missing_action: "Настройки → Модели",
+    empty_ready_title: "Говорите — остальное сделает RustyFish",
+    empty_ready_body: "Нажмите «Начать запись» или горячую клавишу. Текст появляется здесь по фразам, после каждой паузы.",
+    empty_recording_title: "Слушаю…",
+    empty_recording_body: "Текст появится после первой паузы в речи.",
+    empty_finishing_title: "Обработка…",
+    empty_finishing_body: "Распознаём последнюю фразу.",
+    empty_downloading_title: "Скачиваем модель",
+    empty_error_title: "Что-то пошло не так",
+
+    copy: "Копировать",
+    clear: "Очистить",
+    copied: "Скопировано",
+    download_complete: "Загрузка завершена",
+    metric_cpu: "ЦП",
+    metric_ram: "ОЗУ",
+    metric_rtf: "RTF",
+    metrics_hint: "ЦП — % от всех логических ядер. RTF = время распознавания / длительность речи; меньше 1 — быстрее реального времени.",
+    footer_local: "Локально, без сети",
+    footer_hotkey: "Запись",
+    footer_hotkey_off: "Горячая клавиша выключена",
+
+    download_title: "Нет файлов модели",
+    download_question: "Этих файлов нет на диске. Скачать сейчас?",
+    download_network_note: "Это единственный случай, когда RustyFish использует сеть.",
+    download_or_cancel: "Или отмените и укажите пути к своим файлам в настройках.",
+    download: "Скачать",
+    cancel: "Отмена",
+};

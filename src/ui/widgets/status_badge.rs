@@ -8,8 +8,6 @@ use crate::ui::theme::{Palette, UiTheme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    /// Nothing loaded / nothing happening: hollow ring.
-    Idle,
     /// Ready to record: accent dot.
     Ready,
     /// Recording: danger dot with a halo.
@@ -25,7 +23,6 @@ pub enum Tone {
 /// Marker color and text color of a tone.
 pub fn colors(tone: Tone, p: &Palette) -> (Color32, Color32) {
     match tone {
-        Tone::Idle => (p.faint, p.muted),
         Tone::Ready => (p.accent, p.muted),
         Tone::Recording => (p.danger, p.text),
         Tone::Busy => (p.accent, p.muted),
@@ -39,7 +36,8 @@ pub fn show(ui: &mut egui::Ui, theme: &UiTheme, tone: Tone, text: &str) -> Respo
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme.spacing.sm;
         marker(ui, theme, tone);
-        ui.label(RichText::new(text).color(colors(tone, &theme.palette).1))
+        // Long texts (error messages) are cut with "…"; the full text is in the tooltip.
+        ui.add(egui::Label::new(RichText::new(text).color(colors(tone, &theme.palette).1)).truncate())
     })
     .inner
 }
@@ -84,9 +82,6 @@ fn paint_marker(ui: &egui::Ui, theme: &UiTheme, tone: Tone, rect: egui::Rect) {
     let r = rect.width() / 4.0;
     let painter = ui.painter();
     match tone {
-        Tone::Idle => {
-            painter.circle_stroke(c, r, Stroke::new(g.icon_stroke, color));
-        }
         Tone::Ready => {
             painter.circle_filled(c, r, color);
         }

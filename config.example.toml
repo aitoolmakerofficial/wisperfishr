@@ -5,6 +5,7 @@ expected_language = "en"     # metadata only for Parakeet (it detects the langua
 
 [ui]
 clear_on_start = true
+language = "ru"            # interface: ru | en
 theme_file = "theme.toml"    # optional color overrides, next to this file; see theme.example.toml
 
 [features.capture]

@@ -1,4 +1,5 @@
-//! `eframe::App`: feeds bus events into the view model and renders components (Art. 6).
+//! `eframe::App`: applies the theme, feeds bus events into the view model and renders the
+//! screen from components (Art. 6).
 
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -9,9 +10,11 @@ use crate::core::bus::CommandSender;
 use crate::core::events::{Command, Event};
 use crate::core::types::ThemeColors;
 
-use super::components::{controls, download_dialog, settings_panel, status_bar, transcript};
+use super::components::{action_bar, bottom_bar, download_dialog, header, settings_panel, transcript};
+use super::i18n::Lang;
 use super::theme::{style, UiTheme};
 use super::view_model::ViewModel;
+use super::widgets::button::{Button, Kind};
 use super::widgets::frame;
 
 pub struct RustyfishApp {
@@ -63,22 +66,42 @@ impl eframe::App for RustyfishApp {
         let mut out = Vec::new();
         let ctx = ui.ctx().clone();
         let theme = &self.theme;
-        download_dialog::show(&ctx, &mut self.vm, theme, &mut out);
+        let lang = Lang::from_code(self.vm.settings.as_ref().map_or("", |s| s.ui.language.as_str()));
+        let s = lang.strings();
+        let vm = &mut self.vm;
 
-        egui::Panel::top("controls").frame(frame::panel(theme)).show(ui, |ui| {
-            controls::show(ui, &self.vm, theme, &mut out);
-            ui.add_space(theme.spacing.xs);
-            settings_panel::show(ui, &mut self.vm, theme, &mut out);
+        egui::Panel::top("header").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
+            header::show(ui, vm, theme, s);
         });
-        egui::Panel::bottom("status").frame(frame::panel(theme)).show(ui, |ui| {
-            status_bar::show(ui, &self.vm, theme);
+        egui::Panel::top("action_bar").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
+            action_bar::show(ui, vm, theme, s, &mut out);
         });
-        egui::CentralPanel::default()
-            .frame(frame::panel(theme))
-            .show(ui, |ui| transcript::show(ui, &self.vm, theme));
+        egui::Panel::bottom("bottom_bar").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
+            bottom_bar::show(ui, vm, theme, s, &mut out);
+        });
+        egui::CentralPanel::default().frame(frame::panel(theme)).show(ui, |ui| {
+            transcript::show(ui, vm, theme, s);
+        });
+
+        download_dialog::show(&ctx, vm, theme, s, &mut out);
+        if vm.settings_open {
+            // Transitional form until the sectioned settings window (amber step 5).
+            let modal = egui::Modal::new(egui::Id::unique("settings")).frame(frame::card(theme)).show(&ctx, |ui| {
+                frame::section_header(ui, theme, s.settings, |ui| {
+                    if Button::new(Kind::Primary, "OK").show(ui, theme).clicked() {
+                        vm.settings_open = false;
+                    }
+                });
+                ui.add_space(theme.spacing.sm);
+                settings_panel::show(ui, vm, theme, &mut out);
+            });
+            if modal.should_close() {
+                vm.settings_open = false;
+            }
+        }
 
         self.send_all(out);
-        // Keep metrics and indicators fresh.
+        // Keep metrics, the timer and notices fresh.
         ui.ctx().request_repaint_after(Duration::from_millis(500));
     }
 }
