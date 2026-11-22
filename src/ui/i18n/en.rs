@@ -53,9 +53,6 @@ pub static STRINGS: Strings = Strings {
     metric_ram: "RAM",
     metric_rtf: "RTF",
     metrics_hint: "CPU is % of all logical cores. RTF = decode time / speech duration; below 1 is faster than real time.",
-    footer_local: "Local, offline",
-    footer_hotkey: "Record",
-    footer_hotkey_off: "Hotkey off",
 
     download_title: "Model files missing",
     download_question: "These files are not on disk. Download them now?",

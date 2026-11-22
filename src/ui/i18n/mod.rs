@@ -128,9 +128,6 @@ pub struct Strings {
     pub metric_ram: &'static str,
     pub metric_rtf: &'static str,
     pub metrics_hint: &'static str,
-    pub footer_local: &'static str,
-    pub footer_hotkey: &'static str,
-    pub footer_hotkey_off: &'static str,
 
     // Download dialog
     pub download_title: &'static str,

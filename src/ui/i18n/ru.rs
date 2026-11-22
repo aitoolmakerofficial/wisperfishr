@@ -53,9 +53,6 @@ pub static STRINGS: Strings = Strings {
     metric_ram: "ОЗУ",
     metric_rtf: "RTF",
     metrics_hint: "ЦП — % от всех логических ядер. RTF = время распознавания / длительность речи; меньше 1 — быстрее реального времени.",
-    footer_local: "Локально, без сети",
-    footer_hotkey: "Запись",
-    footer_hotkey_off: "Горячая клавиша выключена",
 
     download_title: "Нет файлов модели",
     download_question: "Этих файлов нет на диске. Скачать сейчас?",
