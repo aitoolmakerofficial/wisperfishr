@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-22
+
 ### Added
 - Amber UI theme: warm dark surfaces, cream text, amber accent, applied through one egui
   style adapter (`ui/theme`).
