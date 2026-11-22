@@ -1,4 +1,4 @@
-use super::{Lang, Strings};
+use super::{Lang, SettingsStrings, Strings};
 
 pub static STRINGS: Strings = Strings {
     lang: Lang::En,
@@ -55,4 +55,61 @@ pub static STRINGS: Strings = Strings {
     download_or_cancel: "Or cancel and set paths to your own files in Settings.",
     download: "Download",
     cancel: "Cancel",
+
+    settings_window: SettingsStrings {
+        subtitle: "Everything in one place. The main screen stays simple.",
+        sections_caption: "SETTINGS",
+        close: "Close",
+        done: "Done",
+        footer_note: "Changes are applied and saved immediately.",
+
+        general: "General",
+        general_desc: "What happens during and after a recording.",
+        auto_copy: "Copy text after recording",
+        auto_copy_desc: "After Stop, the whole session text is copied to the clipboard once.",
+        clear_on_start: "Clear on new recording",
+        clear_on_start_desc: "The old text is erased when a new recording starts.",
+        sounds: "Sound cues",
+        sounds_desc: "Quiet, non-distracting signals.",
+        sound_on_copied: "Tick after copying",
+        sound_on_error: "Tone on error",
+
+        language: "Language",
+        language_desc: "Interface language and expected speech language.",
+        ui_language: "Interface language",
+        ui_language_desc: "Switches immediately, no restart.",
+        speech_language: "Expected speech language",
+        speech_language_desc: "Metadata: Parakeet detects the language itself.",
+
+        audio: "Audio",
+        audio_desc: "Sound source for recording.",
+        microphone: "Microphone",
+        microphone_desc: "Changes between recordings.",
+        system_default: "System default",
+        refresh_devices: "Refresh the device list",
+
+        models: "Models",
+        models_desc: "Local model files. Nothing is downloaded without your confirmation.",
+        model_dir: "Speech model folder",
+        model_dir_desc: "Parakeet: encoder, decoder, joiner, tokens.",
+        vad_model: "VAD model",
+        vad_model_desc: "Silero: silero_vad.onnx, cuts speech into phrases at pauses.",
+        load: "Load",
+        busy_hint: "Unavailable while recording.",
+
+        hotkeys: "Hotkeys",
+        hotkeys_desc: "The global hotkey also works while the window is minimized.",
+        hotkey: "Start / stop recording",
+        hotkey_desc: "For example Ctrl+Shift+Space or F9. Empty = off.",
+        hotkey_hint: "Ctrl+Shift+Space",
+        apply: "Apply",
+
+        advanced: "Advanced",
+        advanced_desc: "Technical parameters.",
+        log_level: "Log level",
+        log_level_desc: "Technical log without text or audio.",
+        threads: "Recognition threads",
+        threads_desc: "Applied on the next model load.",
+        auto: "Auto",
+    },
 };

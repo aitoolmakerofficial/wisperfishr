@@ -104,4 +104,8 @@ pub struct Geometry {
     pub select_width: f32,
     /// Compact select (speech language code in the action bar).
     pub select_compact_width: f32,
+    /// Settings window (shrinks to fit small windows).
+    pub settings_width: f32,
+    pub settings_height: f32,
+    pub sidebar_width: f32,
 }

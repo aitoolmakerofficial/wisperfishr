@@ -5,7 +5,7 @@ use eframe::egui::{self, RichText};
 
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
-use crate::ui::view_model::{AppStatus, ViewModel};
+use crate::ui::view_model::{AppStatus, SettingsSection, ViewModel};
 use crate::ui::widgets::empty_state::{format_hotkey, EmptyState};
 use crate::ui::widgets::icons::Icon;
 use crate::ui::widgets::metric_row::{self, text_counts};
@@ -46,7 +46,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
             .show(ui, |ui| {
                 if vm.transcript.is_empty() {
                     if empty(ui, vm, theme, s, &status, content_height) {
-                        vm.settings_open = true;
+                        vm.settings_window = Some(SettingsSection::Models);
                     }
                 } else {
                     let mut text = vm.transcript.as_str();

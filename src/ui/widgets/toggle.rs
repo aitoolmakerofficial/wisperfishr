@@ -25,8 +25,17 @@ pub fn colors(on: bool, state: Interaction, p: &Palette) -> ToggleColors {
     }
 }
 
-/// Returns the response; `response.changed()` is set when `on` flipped.
+/// Switch with a visible label. `response.changed()` is set when `on` flipped.
 pub fn show(ui: &mut egui::Ui, theme: &UiTheme, on: &mut bool, label: &str, enabled: bool) -> Response {
+    paint(ui, theme, on, label, true, enabled)
+}
+
+/// Switch alone (the row shows the title); `label` is the accessible name.
+pub fn switch(ui: &mut egui::Ui, theme: &UiTheme, on: &mut bool, label: &str, enabled: bool) -> Response {
+    paint(ui, theme, on, label, false, enabled)
+}
+
+fn paint(ui: &mut egui::Ui, theme: &UiTheme, on: &mut bool, label: &str, visible_label: bool, enabled: bool) -> Response {
     let (s, g, p) = (&theme.spacing, &theme.geometry, &theme.palette);
     let text_color = if enabled { p.text } else { p.faint };
     let galley = ui.painter().layout_no_wrap(
@@ -34,7 +43,7 @@ pub fn show(ui: &mut egui::Ui, theme: &UiTheme, on: &mut bool, label: &str, enab
         egui::FontId::proportional(theme.typography.body),
         text_color,
     );
-    let width = g.toggle_width + s.sm + galley.size().x;
+    let width = if visible_label { g.toggle_width + s.sm + galley.size().x } else { g.toggle_width };
     let height = g.control_default;
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, mut response) = ui.allocate_exact_size(egui::vec2(width, height), sense);
@@ -58,7 +67,9 @@ pub fn show(ui: &mut egui::Ui, theme: &UiTheme, on: &mut bool, label: &str, enab
         let x = egui::lerp((track.left() + radius)..=(track.right() - radius), t);
         ui.painter().circle_filled(egui::pos2(x, track.center().y), knob_r, c.knob);
         let text_pos = egui::pos2(track.right() + s.sm, rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(text_pos, galley, text_color);
+        if visible_label {
+            ui.painter().galley(text_pos, galley, text_color);
+        }
         focus_ring(ui, theme, &response, track, radius);
     }
     response

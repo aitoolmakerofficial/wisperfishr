@@ -84,19 +84,19 @@ impl eframe::App for RustyfishApp {
         });
 
         download_dialog::show(&ctx, vm, theme, s, &mut out);
-        if vm.settings_open {
+        if vm.settings_window.is_some() {
             // Transitional form until the sectioned settings window (amber step 5).
             let modal = egui::Modal::new(egui::Id::unique("settings")).frame(frame::card(theme)).show(&ctx, |ui| {
                 frame::section_header(ui, theme, s.settings, |ui| {
                     if Button::new(Kind::Primary, "OK").show(ui, theme).clicked() {
-                        vm.settings_open = false;
+                        vm.settings_window = None;
                     }
                 });
                 ui.add_space(theme.spacing.sm);
                 settings_panel::show(ui, vm, theme, &mut out);
             });
             if modal.should_close() {
-                vm.settings_open = false;
+                vm.settings_window = None;
             }
         }
 

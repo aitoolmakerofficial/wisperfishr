@@ -1,4 +1,4 @@
-use super::{Lang, Strings};
+use super::{Lang, SettingsStrings, Strings};
 
 pub static STRINGS: Strings = Strings {
     lang: Lang::Ru,
@@ -55,4 +55,61 @@ pub static STRINGS: Strings = Strings {
     download_or_cancel: "Или отмените и укажите пути к своим файлам в настройках.",
     download: "Скачать",
     cancel: "Отмена",
+
+    settings_window: SettingsStrings {
+        subtitle: "Все параметры в одном месте. Главный экран остаётся простым.",
+        sections_caption: "ПАРАМЕТРЫ",
+        close: "Закрыть",
+        done: "Готово",
+        footer_note: "Изменения применяются и сохраняются сразу.",
+
+        general: "Основные",
+        general_desc: "Что происходит во время и после записи.",
+        auto_copy: "Копировать текст после записи",
+        auto_copy_desc: "После «Стоп» весь текст сессии один раз попадает в буфер обмена.",
+        clear_on_start: "Очищать при новой записи",
+        clear_on_start_desc: "Старый текст стирается, когда начинается новая запись.",
+        sounds: "Звуковые сигналы",
+        sounds_desc: "Тихие сигналы без отвлечения.",
+        sound_on_copied: "Щелчок после копирования",
+        sound_on_error: "Сигнал при ошибке",
+
+        language: "Язык",
+        language_desc: "Язык интерфейса и ожидаемый язык речи.",
+        ui_language: "Язык интерфейса",
+        ui_language_desc: "Меняется сразу, без перезапуска.",
+        speech_language: "Ожидаемый язык речи",
+        speech_language_desc: "Метаданные: Parakeet определяет язык сам.",
+
+        audio: "Аудио",
+        audio_desc: "Источник звука для записи.",
+        microphone: "Микрофон",
+        microphone_desc: "Меняется между записями.",
+        system_default: "Системный по умолчанию",
+        refresh_devices: "Обновить список устройств",
+
+        models: "Модели",
+        models_desc: "Локальные файлы моделей. Ничего не скачивается без вашего подтверждения.",
+        model_dir: "Папка модели распознавания",
+        model_dir_desc: "Parakeet: encoder, decoder, joiner, tokens.",
+        vad_model: "Модель VAD",
+        vad_model_desc: "Silero: файл silero_vad.onnx, режет речь на фразы по паузам.",
+        load: "Загрузить",
+        busy_hint: "Недоступно во время записи.",
+
+        hotkeys: "Горячие клавиши",
+        hotkeys_desc: "Глобальная клавиша работает и в свёрнутом окне.",
+        hotkey: "Начать / остановить запись",
+        hotkey_desc: "Например Ctrl+Shift+Space или F9. Пусто — выключено.",
+        hotkey_hint: "Ctrl+Shift+Space",
+        apply: "Применить",
+
+        advanced: "Дополнительно",
+        advanced_desc: "Технические параметры.",
+        log_level: "Уровень лога",
+        log_level_desc: "Технический лог без текста и звука.",
+        threads: "Потоки распознавания",
+        threads_desc: "Применяется при следующей загрузке модели.",
+        auto: "Авто",
+    },
 };

@@ -57,6 +57,28 @@ pub enum Notice {
     DownloadComplete,
 }
 
+/// Sections of the settings window (UI-local state).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsSection {
+    General,
+    Language,
+    Audio,
+    Models,
+    Hotkeys,
+    Advanced,
+}
+
+impl SettingsSection {
+    pub const ALL: [SettingsSection; 6] = [
+        Self::General,
+        Self::Language,
+        Self::Audio,
+        Self::Models,
+        Self::Hotkeys,
+        Self::Advanced,
+    ];
+}
+
 /// UI-local text fields; committed to settings by an explicit action.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edits {
@@ -81,7 +103,8 @@ pub struct ViewModel {
     pub hotkey_active: bool,
     pub hotkey_status: String,
     pub edits: Edits,
-    pub settings_open: bool,
+    /// Open settings window and its section.
+    pub settings_window: Option<SettingsSection>,
 
     pub metrics: MetricsSnapshot,
     last_error: Option<String>,
@@ -110,7 +133,7 @@ impl Default for ViewModel {
             hotkey_active: false,
             hotkey_status: String::new(),
             edits: Edits::default(),
-            settings_open: false,
+            settings_window: None,
             metrics: MetricsSnapshot::default(),
             last_error: None,
             notice: None,

@@ -9,6 +9,7 @@ pub mod icon_button;
 pub mod icons;
 pub mod level_meter;
 pub mod metric_row;
+pub mod nav_item;
 pub mod select;
 pub mod state;
 pub mod status_badge;

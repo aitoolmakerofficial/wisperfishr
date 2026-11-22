@@ -4,7 +4,7 @@ use eframe::egui::{self, RichText, Sense, Stroke, StrokeKind};
 
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
-use crate::ui::view_model::{ModelState, ViewModel};
+use crate::ui::view_model::{ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
 use crate::ui::widgets::state::corner;
@@ -27,7 +27,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if IconButton::new(Icon::Gear, s.settings).show(ui, theme).clicked() {
-                vm.settings_open = true;
+                vm.settings_window = Some(SettingsSection::General);
             }
             let (tone, text, hint) = match &vm.model {
                 ModelState::NotLoaded | ModelState::Loading => (Tone::Busy, s.status_models_loading.to_owned(), None),

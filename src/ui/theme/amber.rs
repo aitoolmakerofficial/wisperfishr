@@ -48,6 +48,9 @@ pub fn theme() -> UiTheme {
             path_field_width: 420.0,
             select_width: 200.0,
             select_compact_width: 72.0,
+            settings_width: 900.0,
+            settings_height: 620.0,
+            sidebar_width: 220.0,
         },
     }
 }

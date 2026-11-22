@@ -5,6 +5,20 @@
 mod en;
 mod ru;
 
+/// Interface languages: code and endonym.
+pub const UI_LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "English")];
+
+/// Expected speech languages: code and endonym (no translation needed).
+pub const SPEECH_LANGUAGES: &[(&str, &str)] = &[
+    ("en", "English"),
+    ("de", "Deutsch"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("el", "Ελληνικά"),
+    ("sk", "Slovenčina"),
+    ("ru", "Русский"),
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     Ru,
@@ -92,6 +106,66 @@ pub struct Strings {
     pub download_or_cancel: &'static str,
     pub download: &'static str,
     pub cancel: &'static str,
+
+    pub settings_window: SettingsStrings,
+}
+
+/// Settings window: section titles and descriptions, row titles and hints.
+pub struct SettingsStrings {
+    pub subtitle: &'static str,
+    pub sections_caption: &'static str,
+    pub close: &'static str,
+    pub done: &'static str,
+    pub footer_note: &'static str,
+
+    pub general: &'static str,
+    pub general_desc: &'static str,
+    pub auto_copy: &'static str,
+    pub auto_copy_desc: &'static str,
+    pub clear_on_start: &'static str,
+    pub clear_on_start_desc: &'static str,
+    pub sounds: &'static str,
+    pub sounds_desc: &'static str,
+    pub sound_on_copied: &'static str,
+    pub sound_on_error: &'static str,
+
+    pub language: &'static str,
+    pub language_desc: &'static str,
+    pub ui_language: &'static str,
+    pub ui_language_desc: &'static str,
+    pub speech_language: &'static str,
+    pub speech_language_desc: &'static str,
+
+    pub audio: &'static str,
+    pub audio_desc: &'static str,
+    pub microphone: &'static str,
+    pub microphone_desc: &'static str,
+    pub system_default: &'static str,
+    pub refresh_devices: &'static str,
+
+    pub models: &'static str,
+    pub models_desc: &'static str,
+    pub model_dir: &'static str,
+    pub model_dir_desc: &'static str,
+    pub vad_model: &'static str,
+    pub vad_model_desc: &'static str,
+    pub load: &'static str,
+    pub busy_hint: &'static str,
+
+    pub hotkeys: &'static str,
+    pub hotkeys_desc: &'static str,
+    pub hotkey: &'static str,
+    pub hotkey_desc: &'static str,
+    pub hotkey_hint: &'static str,
+    pub apply: &'static str,
+
+    pub advanced: &'static str,
+    pub advanced_desc: &'static str,
+    pub log_level: &'static str,
+    pub log_level_desc: &'static str,
+    pub threads: &'static str,
+    pub threads_desc: &'static str,
+    pub auto: &'static str,
 }
 
 impl Strings {
