@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, RichText};
 
 use crate::core::events::Command;
-use crate::ui::i18n::{SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
+use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
 use crate::core::types::{ActiveDevice, DeviceSource};
 use crate::ui::theme::{style, UiTheme};
 use crate::ui::view_model::{DownloadState, ModelState, SettingsSection, ViewModel};
@@ -224,16 +224,8 @@ fn language(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
             out.extend(vm.change_settings(|s| s.ui.language = lang));
         }
     });
-    let options = coded(SPEECH_LANGUAGES);
-    let mut speech = st.expected_language.clone();
-    let label = shown(&options, &speech);
-    row(ui, theme, ss.speech_language, ss.speech_language_desc, |ui| {
-        if select::show(ui, theme, "speech_language", &mut speech, &options, &label, width).changed() {
-            out.extend(vm.change_settings(|s| s.expected_language = speech));
-        }
-    });
-
-    caption(ui, theme, ss.favorite_languages, ss.favorite_languages_desc);
+    // Selected languages first; the current language is chosen among them.
+    caption(ui, theme, ss.selected_languages, ss.selected_languages_desc);
     ui.add_space(theme.spacing.sm);
     let (gap, min) = (theme.spacing.sm, theme.geometry.chip_min_width);
     let avail = ui.available_width();
@@ -243,23 +235,42 @@ fn language(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (code, name) in chunk {
-                let mut on = st.favorite_languages.iter().any(|f| f == code);
+                let mut on = st.selected_languages.iter().any(|f| f == code);
                 if choice_chip::show(ui, theme, &mut on, name, chip_width).on_hover_text(*code).changed() {
-                    let favorites = toggle_favorite(&st.favorite_languages, code, on);
-                    out.extend(vm.change_settings(|s| s.favorite_languages = favorites));
+                    let (selected, current) = toggle_selected(&st.selected_languages, &st.expected_language, code, on);
+                    out.extend(vm.change_settings(|s| {
+                        s.selected_languages = selected;
+                        s.expected_language = current;
+                    }));
                 }
             }
         });
     }
+    ui.add_space(theme.spacing.md);
+
+    let options: Vec<(String, String)> = quick_languages(&st.selected_languages, &st.expected_language);
+    let mut speech = st.expected_language.clone();
+    let label = shown(&options, &speech);
+    row(ui, theme, ss.speech_language, ss.speech_language_desc, |ui| {
+        if select::show(ui, theme, "speech_language", &mut speech, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.expected_language = speech));
+        }
+    });
 }
 
-/// Favorites with `code` added or removed, kept in the order of `SPEECH_LANGUAGES`; unknown
-/// codes from the config are kept at the end.
-pub fn toggle_favorite(favorites: &[String], code: &str, on: bool) -> Vec<String> {
-    let wanted = |c: &str| if c == code { on } else { favorites.iter().any(|f| f == c) };
+/// Selected languages with `code` added or removed, kept in the order of `SPEECH_LANGUAGES`
+/// (unknown codes from the config stay at the end), and the current language: when the
+/// current one is unmarked, the first remaining selected language takes its place.
+pub fn toggle_selected(selected: &[String], current: &str, code: &str, on: bool) -> (Vec<String>, String) {
+    let wanted = |c: &str| if c == code { on } else { selected.iter().any(|f| f == c) };
     let known = SPEECH_LANGUAGES.iter().map(|(c, _)| *c).filter(|c| wanted(c)).map(str::to_owned);
-    let unknown = favorites.iter().filter(|f| !SPEECH_LANGUAGES.iter().any(|(c, _)| c == f) && *f != code).cloned();
-    known.chain(unknown).collect()
+    let unknown = selected.iter().filter(|f| !SPEECH_LANGUAGES.iter().any(|(c, _)| c == f) && *f != code).cloned();
+    let selected: Vec<String> = known.chain(unknown).collect();
+    let current = match selected.first() {
+        Some(first) if !on && code == current => first.clone(),
+        _ => current.to_owned(),
+    };
+    (selected, current)
 }
 
 /// Device choices: `first` (the empty value), connected devices, and `chosen` marked as not
@@ -435,12 +446,22 @@ mod tests {
     }
 
     #[test]
-    fn favorites_toggle_in_list_order() {
-        let fav = vec!["en".to_owned(), "zz".to_owned()];
-        assert_eq!(toggle_favorite(&fav, "ru", true), ["ru", "en", "zz"]);
-        assert_eq!(toggle_favorite(&fav, "en", false), ["zz"]);
-        assert_eq!(toggle_favorite(&fav, "zz", false), ["en"]);
-        assert_eq!(toggle_favorite(&[], "de", true), ["de"]);
+    fn selected_toggle_in_list_order() {
+        let sel = vec!["en".to_owned(), "zz".to_owned()];
+        assert_eq!(toggle_selected(&sel, "en", "ru", true).0, ["ru", "en", "zz"]);
+        assert_eq!(toggle_selected(&sel, "ru", "en", false).0, ["zz"]);
+        assert_eq!(toggle_selected(&sel, "en", "zz", false).0, ["en"]);
+        assert_eq!(toggle_selected(&[], "ru", "de", true).0, ["de"]);
+    }
+
+    #[test]
+    fn unmarking_the_current_language_moves_the_current_one() {
+        let sel = vec!["ru".to_owned(), "en".to_owned(), "hu".to_owned()];
+        assert_eq!(toggle_selected(&sel, "ru", "ru", false), (vec!["en".to_owned(), "hu".to_owned()], "en".to_owned()));
+        // Another language: the current one stays.
+        assert_eq!(toggle_selected(&sel, "ru", "hu", false).1, "ru");
+        // The last one: nothing left to move to, the current one stays (all are offered).
+        assert_eq!(toggle_selected(&["ru".to_owned()], "ru", "ru", false), (vec![], "ru".to_owned()));
     }
 
     fn active(name: &str, source: DeviceSource, favorite_missing: bool, current_missing: bool) -> ActiveDevice {

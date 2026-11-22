@@ -9,7 +9,7 @@ pub static STRINGS: Strings = Strings {
 
     record_start: "Начать запись",
     record_stop: "Остановить запись",
-    speech_language: "Ожидаемый язык речи (метаданные: модель определяет язык сама)",
+    speech_language: "Текущий язык речи (метаданные: модель определяет язык сама)",
     microphone: "Микрофон",
 
     status_models_loading: "Загрузка модели…",
@@ -76,13 +76,13 @@ pub static STRINGS: Strings = Strings {
         sound_on_error: "Сигнал при ошибке",
 
         language: "Язык",
-        language_desc: "Язык интерфейса и ожидаемый язык речи.",
+        language_desc: "Язык интерфейса и языки речи.",
         ui_language: "Язык интерфейса",
         ui_language_desc: "Меняется сразу, без перезапуска.",
-        speech_language: "Ожидаемый язык речи",
-        speech_language_desc: "Метаданные: Parakeet определяет язык сам.",
-        favorite_languages: "Любимые языки",
-        favorite_languages_desc: "Только они видны в списке на главном экране. Ни одного не отмечено — видны все.",
+        speech_language: "Текущий язык речи",
+        speech_language_desc: "Выбирается из отмеченных выше. Метаданные: Parakeet определяет язык сам.",
+        selected_languages: "Выбранные языки",
+        selected_languages_desc: "Отмеченные языки доступны на главном экране и в выборе текущего языка. Ни одного не отмечено — доступны все.",
 
         audio: "Аудио",
         audio_desc: "Источник звука для записи.",

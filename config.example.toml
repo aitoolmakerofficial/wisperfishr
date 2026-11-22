@@ -1,7 +1,8 @@
 # rustyfish config, format v2. Copy to config.toml or pass --config <path>.
 # An old flat (v1) config.toml is migrated automatically; the original is kept as config.toml.bak.
 version = 2
-expected_language = "en"     # metadata only for Parakeet (it detects the language itself)
+expected_language = "en"     # current speech language; metadata only for Parakeet (it detects the language itself)
+selected_languages = ["ru", "en"]  # offered on the main screen; from: ru en de es hu sk el; empty = all
 
 [ui]
 clear_on_start = true
@@ -10,7 +11,8 @@ theme_file = "theme.toml"    # optional color overrides, next to this file; see 
 
 [features.capture]
 provider = "cpal"
-device = ""                  # empty = system default
+device = ""                  # current choice; empty = system default
+favorite_device = ""         # used whenever connected (any USB port); empty = none
 
 [features.stt]
 provider = "parakeet"

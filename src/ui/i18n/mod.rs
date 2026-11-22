@@ -20,9 +20,9 @@ pub const SPEECH_LANGUAGES: &[(&str, &str)] = &[
     ("el", "Ελληνικά"),
 ];
 
-/// Speech languages for the main screen: the favorites in list order, plus the current one
-/// when it is not a favorite (so the box shows the truth); all languages when there are no
-/// favorites. Unknown codes are shown by their code.
+/// Choices for the current speech language (main screen and settings): the selected languages
+/// in list order, plus the current one when it is not selected (so the box shows the truth);
+/// all languages when none is selected. Unknown codes are shown by their code.
 pub fn quick_languages(favorites: &[String], current: &str) -> Vec<(String, String)> {
     let pair = |(c, n): &(&str, &str)| ((*c).to_owned(), (*n).to_owned());
     if favorites.is_empty() {
@@ -160,8 +160,8 @@ pub struct SettingsStrings {
     pub ui_language_desc: &'static str,
     pub speech_language: &'static str,
     pub speech_language_desc: &'static str,
-    pub favorite_languages: &'static str,
-    pub favorite_languages_desc: &'static str,
+    pub selected_languages: &'static str,
+    pub selected_languages_desc: &'static str,
 
     pub audio: &'static str,
     pub audio_desc: &'static str,

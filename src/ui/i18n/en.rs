@@ -9,7 +9,7 @@ pub static STRINGS: Strings = Strings {
 
     record_start: "Start recording",
     record_stop: "Stop recording",
-    speech_language: "Expected speech language (metadata: the model detects the language itself)",
+    speech_language: "Current speech language (metadata: the model detects the language itself)",
     microphone: "Microphone",
 
     status_models_loading: "Loading model…",
@@ -76,13 +76,13 @@ pub static STRINGS: Strings = Strings {
         sound_on_error: "Tone on error",
 
         language: "Language",
-        language_desc: "Interface language and expected speech language.",
+        language_desc: "Interface language and speech languages.",
         ui_language: "Interface language",
         ui_language_desc: "Switches immediately, no restart.",
-        speech_language: "Expected speech language",
-        speech_language_desc: "Metadata: Parakeet detects the language itself.",
-        favorite_languages: "Favorite languages",
-        favorite_languages_desc: "Only these appear in the list on the main screen. None marked = all appear.",
+        speech_language: "Current speech language",
+        speech_language_desc: "Chosen from the languages marked above. Metadata: Parakeet detects the language itself.",
+        selected_languages: "Selected languages",
+        selected_languages_desc: "Marked languages are offered on the main screen and as the current language. None marked = all are offered.",
 
         audio: "Audio",
         audio_desc: "Sound source for recording.",

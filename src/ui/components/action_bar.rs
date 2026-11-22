@@ -36,8 +36,8 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
             let Some(settings) = &vm.settings else {
                 return;
             };
-            // Only the favorites (and the current language), decision of the operator.
-            let options: Vec<(String, String)> = quick_languages(&settings.favorite_languages, &settings.expected_language)
+            // Only the selected languages (and the current one), decision of the operator.
+            let options: Vec<(String, String)> = quick_languages(&settings.selected_languages, &settings.expected_language)
                 .into_iter()
                 .map(|(code, name)| {
                     let label = format!("{name} ({code})");
