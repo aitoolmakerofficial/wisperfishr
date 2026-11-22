@@ -99,6 +99,8 @@ pub struct Strings {
     pub record_start: &'static str,
     pub record_stop: &'static str,
     pub speech_language: &'static str,
+    /// Prefix of the active microphone in the status hint.
+    pub microphone: &'static str,
 
     // Status
     pub status_models_loading: &'static str,
@@ -186,6 +188,16 @@ pub struct SettingsStrings {
     pub microphone_desc: &'static str,
     pub system_default: &'static str,
     pub refresh_devices: &'static str,
+    pub favorite_microphone: &'static str,
+    pub favorite_microphone_desc: &'static str,
+    pub no_favorite: &'static str,
+    pub not_connected: &'static str,
+    pub device_using: &'static str,
+    pub device_tag_favorite: &'static str,
+    pub device_tag_current: &'static str,
+    pub device_system_default: &'static str,
+    pub device_favorite_missing: &'static str,
+    pub device_selected_missing: &'static str,
 
     pub models: &'static str,
     pub models_desc: &'static str,

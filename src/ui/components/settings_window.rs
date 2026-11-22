@@ -9,6 +9,7 @@ use eframe::egui::{self, RichText};
 
 use crate::core::events::Command;
 use crate::ui::i18n::{SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
+use crate::core::types::{ActiveDevice, DeviceSource};
 use crate::ui::theme::{style, UiTheme};
 use crate::ui::view_model::{DownloadState, ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::button::{Button, Kind};
@@ -249,12 +250,66 @@ pub fn toggle_favorite(favorites: &[String], code: &str, on: bool) -> Vec<String
     known.chain(unknown).collect()
 }
 
+/// Device choices: `first` (the empty value), connected devices, and `chosen` marked as not
+/// connected when the pipeline did not find it (a port variant counts as connected).
+pub fn device_options(first: &str, devices: &[String], chosen: &str, missing: bool, ss: &SettingsStrings) -> Vec<(String, String)> {
+    let mut options = vec![(String::new(), first.to_owned())];
+    options.extend(devices.iter().map(|d| (d.clone(), d.clone())));
+    if !chosen.is_empty() && !devices.iter().any(|d| d == chosen) {
+        let label = if missing { format!("{chosen} ({})", ss.not_connected) } else { chosen.to_owned() };
+        options.push((chosen.to_owned(), label));
+    }
+    options
+}
+
+/// Name of the device in use; empty = the system default.
+pub fn device_label(active: &ActiveDevice, ss: &SettingsStrings) -> String {
+    if active.name.is_empty() {
+        ss.system_default.to_owned()
+    } else {
+        active.name.clone()
+    }
+}
+
+/// Which microphone the next recording uses, and why.
+pub fn device_status(active: &ActiveDevice, ss: &SettingsStrings) -> String {
+    let using = |tag: &str| format!("{} {} ({tag})", ss.device_using, active.name);
+    match active.source {
+        DeviceSource::Favorite => using(ss.device_tag_favorite),
+        DeviceSource::Current if active.favorite_missing => format!("{} {}", ss.device_favorite_missing, using(ss.device_tag_current)),
+        DeviceSource::Current => using(ss.device_tag_current),
+        DeviceSource::SystemDefault if active.favorite_missing || active.current_missing => {
+            format!("{} {}", ss.device_selected_missing, ss.device_system_default)
+        }
+        DeviceSource::SystemDefault => ss.device_system_default.to_owned(),
+    }
+}
+
 fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
     let Some(st) = vm.settings.as_ref() else { return };
     busy_hint(ui, vm, theme, ss);
     let busy = vm.busy();
-    let mut options = vec![(String::new(), ss.system_default.to_owned())];
-    options.extend(vm.devices.iter().map(|d| (d.clone(), d.clone())));
+    let active = &vm.active_device;
+    let p = &theme.palette;
+    let color = match active.source {
+        DeviceSource::Favorite => p.success,
+        _ if active.favorite_missing || active.current_missing => p.accent,
+        _ => p.muted,
+    };
+    ui.label(RichText::new(device_status(active, ss)).size(theme.typography.body).color(color));
+    ui.add_space(theme.spacing.md);
+
+    let options = device_options(ss.no_favorite, &vm.devices, &st.capture.favorite_device, active.favorite_missing, ss);
+    let mut favorite = st.capture.favorite_device.clone();
+    let label = shown(&options, &favorite);
+    stacked(ui, theme, ss.favorite_microphone, ss.favorite_microphone_desc, |ui| {
+        let width = theme.geometry.path_field_width;
+        if select::show(ui, theme, "favorite_microphone", &mut favorite, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.capture.favorite_device = favorite));
+        }
+    });
+
+    let options = device_options(ss.system_default, &vm.devices, &st.capture.device, active.current_missing, ss);
     let mut device = st.capture.device.clone();
     let label = shown(&options, &device);
     stacked(ui, theme, ss.microphone, ss.microphone_desc, |ui| {
@@ -371,6 +426,36 @@ mod tests {
         assert_eq!(toggle_favorite(&fav, "en", false), ["zz"]);
         assert_eq!(toggle_favorite(&fav, "zz", false), ["en"]);
         assert_eq!(toggle_favorite(&[], "de", true), ["de"]);
+    }
+
+    fn active(name: &str, source: DeviceSource, favorite_missing: bool, current_missing: bool) -> ActiveDevice {
+        ActiveDevice { name: name.into(), source, favorite_missing, current_missing }
+    }
+
+    #[test]
+    fn device_status_names_the_reason() {
+        let ss = &Lang::En.strings().settings_window;
+        assert_eq!(device_status(&active("USB", DeviceSource::Favorite, false, false), ss), "In use: USB (favorite)");
+        assert_eq!(device_status(&active("Realtek", DeviceSource::Current, false, false), ss), "In use: Realtek (current)");
+        let s = device_status(&active("Realtek", DeviceSource::Current, true, false), ss);
+        assert!(s.starts_with(ss.device_favorite_missing) && s.ends_with("(current)"), "{s}");
+        assert_eq!(device_status(&ActiveDevice::default(), ss), ss.device_system_default);
+        let s = device_status(&active("", DeviceSource::SystemDefault, true, true), ss);
+        assert!(s.starts_with(ss.device_selected_missing), "{s}");
+        assert_eq!(device_label(&ActiveDevice::default(), ss), ss.system_default);
+    }
+
+    #[test]
+    fn missing_choice_stays_visible() {
+        let ss = &Lang::En.strings().settings_window;
+        let devices = vec!["Realtek".to_owned()];
+        let o = device_options("None", &devices, "Mic (USB)", true, ss);
+        assert_eq!(o.len(), 3);
+        assert_eq!(o[2], ("Mic (USB)".to_owned(), "Mic (USB) (not connected)".to_owned()));
+        // Connected in another port: listed under its saved name, without the mark.
+        let o = device_options("None", &devices, "Mic (USB)", false, ss);
+        assert_eq!(o[2].1, "Mic (USB)");
+        assert_eq!(device_options("None", &devices, "Realtek", false, ss).len(), 2);
     }
 
     #[test]

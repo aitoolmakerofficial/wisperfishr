@@ -3,6 +3,7 @@
 
 use eframe::egui::{self, RichText};
 
+use crate::ui::components::settings_window;
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{AppStatus, SettingsSection, ViewModel};
@@ -30,7 +31,8 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
     let status = vm.status();
     frame::section_header(ui, theme, s.transcript, |ui| {
         let (tone, text) = status_line(&status, s);
-        status_badge::show(ui, theme, tone, &text).on_hover_text(&text);
+        let mic = settings_window::device_label(&vm.active_device, &s.settings_window);
+        status_badge::show(ui, theme, tone, &text).on_hover_text(format!("{text}\n{}: {mic}", s.microphone));
     });
 
     frame::inset(theme).show(ui, |ui| {
