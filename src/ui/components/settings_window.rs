@@ -54,73 +54,48 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     };
     let settings_theme = theme.for_settings();
     let theme = &settings_theme;
-    let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
-    let ss = &s.settings_window;
+    let (sp, g) = (&theme.spacing, &theme.geometry);
     // Shrink to fit small windows; the card adds its own margin around the content.
     let screen = ctx.content_rect().size();
     let room = |v: f32| (v - 2.0 * (sp.xl + sp.lg)).max(0.0);
     let size = egui::vec2(g.settings_width.min(room(screen.x)), g.settings_height.min(room(screen.y)));
 
+    let modal = egui::Modal::new(egui::Id::unique("settings_window"))
+        .frame(frame::card(theme))
+        .show(ctx, |ui| content(ui, vm, theme, s, section, size, out));
+    if modal.inner || modal.should_close() {
+        vm.settings_window = None;
+    }
+}
+
+/// The window's content in exactly `size`: header, body, footer. Returns `true` to close.
+fn content(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, section: SettingsSection, size: egui::Vec2, out: &mut Vec<Command>) -> bool {
+    let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
+    let ss = &s.settings_window;
     let mut close = false;
-    let modal = egui::Modal::new(egui::Id::unique("settings_window")).frame(frame::card(theme)).show(ctx, |ui| {
-        ui.set_min_size(size);
-        ui.set_max_size(size);
-        style::apply_typography(ui.style_mut(), t);
+    ui.set_min_size(size);
+    ui.set_max_size(size);
+    style::apply_typography(ui.style_mut(), t);
 
-        // Header: title and subtitle, close button.
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.label(RichText::new(s.settings).size(t.heading).color(p.text));
-                ui.label(RichText::new(ss.subtitle).size(t.caption).color(p.muted));
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if IconButton::new(Icon::Close, ss.close).show(ui, theme).clicked() {
-                    close = true;
-                }
-            });
+    // Header: title and subtitle, close button.
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.label(RichText::new(s.settings).size(t.heading).color(p.text));
+            ui.label(RichText::new(ss.subtitle).size(t.caption).color(p.muted));
         });
-        ui.separator();
-
-        let footer = g.control_default + sp.sm * 2.0;
-        let body = (ui.available_height() - footer).max(0.0);
-        // The sidebar gives up width in a small window; the section body keeps the rest.
-        let sidebar = g.sidebar_width.min(size.x * 0.34);
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(egui::vec2(sidebar, body), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_min_size(egui::vec2(sidebar, body));
-                ui.label(RichText::new(ss.sections_caption).size(t.caption).color(p.faint));
-                ui.add_space(sp.xs);
-                for sec in SettingsSection::ALL {
-                    let (icon, title, _) = section_text(sec, ss);
-                    if nav_item::show(ui, theme, icon, title, sec == section).clicked() {
-                        vm.settings_window = Some(sec);
-                    }
-                }
-            });
-            ui.separator();
-            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), body), egui::Layout::top_down(egui::Align::Min), |ui| {
-                egui::ScrollArea::vertical().id_salt("settings_body").auto_shrink([false, false]).show(ui, |ui| {
-                    let (_, title, desc) = section_text(section, ss);
-                    ui.label(RichText::new(title).size(t.heading).color(p.text));
-                    ui.label(RichText::new(desc).size(t.body).color(p.muted));
-                    ui.add_space(sp.lg);
-                    match section {
-                        SettingsSection::General => general(ui, vm, theme, ss, out),
-                        SettingsSection::Language => language(ui, vm, theme, ss, out),
-                        SettingsSection::Audio => audio(ui, vm, theme, ss, out),
-                        SettingsSection::Models => models(ui, vm, theme, ss, out),
-                        SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
-                        SettingsSection::Widget => widget(ui, vm, theme, ss, out),
-                        SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
-                    }
-                });
-            });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if IconButton::new(Icon::Close, ss.close).show(ui, theme).clicked() {
+                close = true;
+            }
         });
-        ui.separator();
+    });
+    ui.separator();
 
-        // Footer: note on the left, Done on the right.
-        ui.horizontal(|ui| {
+    // Footer first, from the bottom: note on the left, Done on the right. The body gets
+    // exactly the height that is left, so it never pushes the footer out of the window.
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        frame::footer_row(ui, g.control_default, |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(g.icon, g.icon), egui::Sense::hover());
             icons::paint(ui.painter(), rect, Icon::Info, p.faint, g.icon_stroke);
             ui.label(RichText::new(ss.footer_note).size(t.caption).color(p.faint));
@@ -130,10 +105,54 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
                 }
             });
         });
+        // Air between the line and Done, close to the card margin below it.
+        ui.add_space(sp.xs);
+        ui.separator();
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            body(ui, vm, theme, s, section, size, out);
+        });
     });
-    if close || modal.should_close() {
-        vm.settings_window = None;
-    }
+    close
+}
+
+/// Sidebar with the sections and the selected section in a scroll area, `ui`'s full height.
+fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, section: SettingsSection, size: egui::Vec2, out: &mut Vec<Command>) {
+    let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
+    let ss = &s.settings_window;
+    let body = ui.available_height().max(0.0);
+    // The sidebar gives up width in a small window; the section body keeps the rest.
+    let sidebar = g.sidebar_width.min(size.x * 0.34);
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(egui::vec2(sidebar, body), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_min_size(egui::vec2(sidebar, body));
+            ui.label(RichText::new(ss.sections_caption).size(t.caption).color(p.faint));
+            ui.add_space(sp.xs);
+            for sec in SettingsSection::ALL {
+                let (icon, title, _) = section_text(sec, ss);
+                if nav_item::show(ui, theme, icon, title, sec == section).clicked() {
+                    vm.settings_window = Some(sec);
+                }
+            }
+        });
+        ui.separator();
+        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), body), egui::Layout::top_down(egui::Align::Min), |ui| {
+            egui::ScrollArea::vertical().id_salt("settings_body").auto_shrink([false, false]).show(ui, |ui| {
+                let (_, title, desc) = section_text(section, ss);
+                ui.label(RichText::new(title).size(t.heading).color(p.text));
+                ui.label(RichText::new(desc).size(t.body).color(p.muted));
+                ui.add_space(sp.lg);
+                match section {
+                    SettingsSection::General => general(ui, vm, theme, ss, out),
+                    SettingsSection::Language => language(ui, vm, theme, ss, out),
+                    SettingsSection::Audio => audio(ui, vm, theme, ss, out),
+                    SettingsSection::Models => models(ui, vm, theme, ss, out),
+                    SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
+                    SettingsSection::Widget => widget(ui, vm, theme, ss, out),
+                    SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
+                }
+            });
+        });
+    });
 }
 
 /// Setting row: title and description on the left, a compact control on the right; stacked
@@ -443,7 +462,51 @@ fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
+
+    /// How far the window's content reaches below its `size`, for each section.
+    fn overflow(size: egui::Vec2) -> f32 {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::new(&ThemeColors::default()).for_settings();
+        style::install(&ctx, &theme);
+        let s = Lang::Ru.strings();
+        let mut vm = ViewModel::default();
+        let mut worst = f32::MIN;
+        for section in SettingsSection::ALL {
+            // The second pass sees the sizes egui remembered from the first one.
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0))),
+                    ..Default::default()
+                };
+                let mut frame_out = ctx.run_ui(input, |ui| {
+                    let rect = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), size);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        content(ui, &mut vm, &theme, s, section, size, &mut Vec::new());
+                        worst = worst.max(ui.min_rect().bottom() - rect.bottom());
+                    });
+                });
+                // No renderer here: drop the font texture updates.
+                frame_out.textures_delta.clear();
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn footer_stays_inside_the_window() {
+        // Was about 6 pt over: the footer was reserved by a guess smaller than its real height.
+        let theme = UiTheme::new(&ThemeColors::default());
+        let (g, sp) = (theme.geometry, theme.spacing);
+        // Full size, and the size `show` gives it in the smallest main window.
+        let room = |v: f32| v - 2.0 * (sp.xl + sp.lg);
+        let smallest = egui::vec2(room(g.window_min_width), room(g.window_min_height));
+        for size in [egui::vec2(g.settings_width, g.settings_height), smallest] {
+            let over = overflow(size);
+            assert!(over <= 0.5, "{over} pt over the window at {size:?}");
+        }
+    }
 
     #[test]
     fn every_section_has_its_own_title() {

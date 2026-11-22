@@ -100,12 +100,6 @@ impl eframe::App for RustyfishApp {
         }
     }
 
-    /// Transparent, so the widget's rounded corners show the desktop; the main window is
-    /// fully covered by its panels.
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4]
-    }
-
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let mut out = Vec::new();
         let ctx = ui.ctx().clone();

@@ -37,35 +37,40 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
     });
 
     frame::inset(theme).show(ui, |ui| {
-        let footer = theme.geometry.control_small;
-        let content_height = (ui.available_height() - footer - theme.spacing.sm * 2.0).max(0.0);
-        // Text and empty states scroll inside the well; they never grow the window.
-        egui::ScrollArea::vertical()
-            .id_salt("transcript")
-            .max_height(content_height)
-            .min_scrolled_height(content_height)
-            .stick_to_bottom(true)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if vm.transcript.is_empty() {
-                    if empty(ui, vm, theme, s, &status, content_height) {
-                        vm.settings_window = Some(SettingsSection::Models);
-                    }
-                } else {
-                    let mut text = vm.transcript.as_str();
-                    ui.add(
-                        egui::TextEdit::multiline(&mut text)
-                            .frame(egui::Frame::NONE)
-                            .desired_width(f32::INFINITY),
-                    );
-                }
+        // The footer is laid out first, from the bottom; the text gets exactly what is left, so
+        // the well never outgrows the panel whatever the footer's real height is.
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            frame::footer_row(ui, theme.geometry.control_small, |ui| {
+                let (words, chars) = text_counts(&vm.transcript);
+                metric_row::show(ui, theme, &[s.count(words, &s.words), s.count(chars, &s.chars)]);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(s.mode).size(theme.typography.caption).color(theme.palette.faint));
+                });
             });
-        ui.separator();
-        ui.horizontal(|ui| {
-            let (words, chars) = text_counts(&vm.transcript);
-            metric_row::show(ui, theme, &[s.count(words, &s.words), s.count(chars, &s.chars)]);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(s.mode).size(theme.typography.caption).color(theme.palette.faint));
+            ui.separator();
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                let content_height = ui.available_height().max(0.0);
+                // Text and empty states scroll inside the well; they never grow the window.
+                egui::ScrollArea::vertical()
+                    .id_salt("transcript")
+                    .max_height(content_height)
+                    .min_scrolled_height(content_height)
+                    .stick_to_bottom(true)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if vm.transcript.is_empty() {
+                            if empty(ui, vm, theme, s, &status, content_height) {
+                                vm.settings_window = Some(SettingsSection::Models);
+                            }
+                        } else {
+                            let mut text = vm.transcript.as_str();
+                            ui.add(
+                                egui::TextEdit::multiline(&mut text)
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width(f32::INFINITY),
+                            );
+                        }
+                    });
             });
         });
     });
@@ -138,7 +143,49 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
+    use crate::ui::theme::style;
+
+    /// How far the transcript block reaches into the panel's bottom margin (or past it), in a
+    /// window of `height` that is all central panel.
+    fn overflow(transcript: &str, height: f32) -> f32 {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::new(&ThemeColors::default());
+        style::install(&ctx, &theme);
+        let s = Lang::Ru.strings();
+        let mut vm = ViewModel::default();
+        vm.transcript = transcript.to_owned();
+        let mut over = f32::MAX;
+        // The second pass sees the sizes egui remembered from the first one.
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(940.0, height))),
+                ..Default::default()
+            };
+            let mut frame_out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().frame(frame::panel(&theme)).show(ui, |ui| {
+                    show(ui, &mut vm, &theme, s);
+                    // Not `max_rect()`: egui grows it to whatever the content took.
+                    over = ui.min_rect().bottom() - (height - theme.spacing.md);
+                });
+            });
+            // No renderer here: drop the font texture updates.
+            frame_out.textures_delta.clear();
+        }
+        over
+    }
+
+    #[test]
+    fn transcript_well_stays_inside_the_panel() {
+        // Was 14 pt over: the footer was reserved by a guess smaller than its real height.
+        for text in ["", "Очень красиво. Я кайфанул. Спасибо."] {
+            for height in [300.0, 480.0, 760.0] {
+                let over = overflow(text, height);
+                assert!(over <= 0.5, "{over} pt over the panel (text {text:?}, height {height})");
+            }
+        }
+    }
 
     #[test]
     fn every_status_has_a_distinct_label() {
