@@ -35,7 +35,7 @@ impl Session {
             Err(e) => {
                 capture.stop();
                 // The parts moved into the failed spawn are gone; the controller reloads.
-                Err((CoreError::Io(e), None))
+                Err((CoreError::from(e), None))
             }
         }
     }

@@ -1,5 +1,6 @@
 //! `SettingsSaver`: persists settings whenever they change (Art. 7.2).
 
+use crate::core::error::CoreError;
 use crate::core::events::Event;
 use crate::core::interfaces::{Listener, ListenerContext};
 use crate::core::types::Settings;
@@ -32,7 +33,7 @@ impl Listener for SettingsSaver {
         }
         match self.store.save(s) {
             Ok(()) => self.last = s.clone(),
-            Err(e) => ctx.events.publish(Event::Error(format!("could not save settings: {e}"))),
+            Err(e) => ctx.events.publish(Event::Error(CoreError::SettingsSave(e.to_string()))),
         }
     }
 }

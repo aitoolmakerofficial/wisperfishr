@@ -3,6 +3,7 @@
 //! Copies the full transcript once on `SessionStopped` when auto-copy is enabled
 //! (never per phrase, Art. 4.6), and on every explicit `CopyRequested`.
 
+use crate::core::error::CoreError;
 use crate::core::events::Event;
 use crate::core::interfaces::{Listener, ListenerContext};
 
@@ -42,7 +43,7 @@ impl AutoCopyListener {
         }
         match (self.write)(text) {
             Ok(()) => ctx.events.publish(Event::Copied),
-            Err(e) => ctx.events.publish(Event::Error(format!("clipboard error: {e}"))),
+            Err(e) => ctx.events.publish(Event::Error(CoreError::Clipboard(e.to_string()))),
         }
     }
 }

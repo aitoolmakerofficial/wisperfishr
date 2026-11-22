@@ -6,6 +6,16 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Added
+- Interface in German, Greek and Slovak (`[ui] language` = `de`, `el`, `sk`), next to Russian
+  and English; switches in Settings → Language without restart.
+
+### Changed
+- Error messages in the window, the hotkey status and the log level names are shown in the
+  interface language; the log stays in English. The core publishes typed errors
+  (`CoreError` in `Event::Error`, `ModelsFailed`, `DownloadFailed`, `HotkeyStatus`) instead of
+  English strings.
+
 ## [1.1.0] - 2026-11-22
 
 ## [1.0.0] - 2026-11-22

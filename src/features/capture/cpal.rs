@@ -35,7 +35,7 @@ fn find_device(name: &str) -> Result<::cpal::Device, CoreError> {
     if name.is_empty() {
         return host
             .default_input_device()
-            .ok_or_else(|| CoreError::Audio("no default input device".into()));
+            .ok_or(CoreError::NoInputDevice);
     }
     let devices = host.input_devices().map_err(|e| CoreError::Audio(e.to_string()))?;
     for d in devices {
@@ -43,7 +43,7 @@ fn find_device(name: &str) -> Result<::cpal::Device, CoreError> {
             return Ok(d);
         }
     }
-    Err(CoreError::Audio(format!("input device not found: {name}")))
+    Err(CoreError::InputDeviceNotFound(name.to_owned()))
 }
 
 impl CaptureProvider for CpalProvider {
@@ -112,7 +112,7 @@ where
             },
             move |err: ::cpal::Error| {
                 if ends_capture(err.kind()) {
-                    let _ = err_sink.send(CaptureMsg::Error(format!("input device disconnected: {name}")));
+                    let _ = err_sink.send(CaptureMsg::Error(CoreError::InputDeviceDisconnected(name.clone())));
                 } else {
                     // Glitches, a changed Windows default device (the stream stays on its
                     // device), refused real-time priority: recording goes on. Log only, no app

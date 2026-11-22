@@ -1,13 +1,14 @@
 //! Global hotkey via Win32 `RegisterHotKey` on a dedicated thread with its own message loop.
 
 use super::Hotkey;
+use crate::core::error::CoreError;
 
 /// A registered hotkey; dropping it unregisters.
 pub struct Registration {
     thread_id: u32,
 }
 
-pub fn register(hk: Hotkey, on_press: impl Fn() + Send + 'static) -> Result<Registration, String> {
+pub fn register(hk: Hotkey, binding: &str, on_press: impl Fn() + Send + 'static) -> Result<Registration, CoreError> {
     use std::sync::mpsc;
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -16,7 +17,8 @@ pub fn register(hk: Hotkey, on_press: impl Fn() + Send + 'static) -> Result<Regi
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
 
     const ID: i32 = 1;
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, String>>();
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, CoreError>>();
+    let binding = binding.to_owned();
     std::thread::Builder::new()
         .name("hotkey".into())
         .spawn(move || {
@@ -36,9 +38,7 @@ pub fn register(hk: Hotkey, on_press: impl Fn() + Send + 'static) -> Result<Regi
             // SAFETY: plain Win32 calls; the hotkey is bound to this thread's queue.
             unsafe {
                 if RegisterHotKey(std::ptr::null_mut(), ID, mods, hk.vk) == 0 {
-                    let _ = ready_tx.send(Err(
-                        "hotkey is already used by another program or is not allowed".into(),
-                    ));
+                    let _ = ready_tx.send(Err(CoreError::HotkeyTaken(binding)));
                     return;
                 }
                 let _ = ready_tx.send(Ok(GetCurrentThreadId()));
@@ -52,8 +52,8 @@ pub fn register(hk: Hotkey, on_press: impl Fn() + Send + 'static) -> Result<Regi
                 UnregisterHotKey(std::ptr::null_mut(), ID);
             }
         })
-        .map_err(|e| e.to_string())?;
-    let thread_id = ready_rx.recv().map_err(|e| e.to_string())??;
+        ?;
+    let thread_id = ready_rx.recv().map_err(|e| CoreError::Io(e.to_string()))??;
     Ok(Registration { thread_id })
 }
 

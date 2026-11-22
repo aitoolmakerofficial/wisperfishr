@@ -121,7 +121,7 @@ pub struct LoggingSettings {
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiSettings {
     pub clear_on_start: bool,
-    /// Interface language: "ru" or "en".
+    /// Interface language: "ru", "en", "de", "el" or "sk".
     pub language: String,
     /// Optional color overrides file; relative = next to the config. Empty = none.
     pub theme_file: PathBuf,

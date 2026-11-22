@@ -6,6 +6,8 @@ mod win32;
 
 pub use binder::HotkeyBinder;
 
+use crate::core::error::CoreError;
+
 /// Keeps the hotkey registered while alive.
 pub struct Registration {
     #[cfg(windows)]
@@ -24,23 +26,23 @@ pub struct Hotkey {
 
 /// Register `binding` (e.g. "Ctrl+Shift+Space"); `on_press` runs on every press.
 /// Empty binding = off (`Ok(None)`).
-pub fn bind(binding: &str, on_press: impl Fn() + Send + 'static) -> Result<Option<Registration>, String> {
+pub fn bind(binding: &str, on_press: impl Fn() + Send + 'static) -> Result<Option<Registration>, CoreError> {
     let text = binding.trim();
     if text.is_empty() {
         return Ok(None);
     }
-    let hk = parse(text)?;
-    register(hk, on_press).map(Some)
+    let hk = parse(text).map_err(|reason| CoreError::HotkeyInvalid { binding: text.to_owned(), reason })?;
+    register(hk, text, on_press).map(Some)
 }
 
 #[cfg(windows)]
-fn register(hk: Hotkey, on_press: impl Fn() + Send + 'static) -> Result<Registration, String> {
-    Ok(Registration { _inner: win32::register(hk, on_press)? })
+fn register(hk: Hotkey, binding: &str, on_press: impl Fn() + Send + 'static) -> Result<Registration, CoreError> {
+    Ok(Registration { _inner: win32::register(hk, binding, on_press)? })
 }
 
 #[cfg(not(windows))]
-fn register(_hk: Hotkey, _on_press: impl Fn() + Send + 'static) -> Result<Registration, String> {
-    Err("global hotkeys are implemented only on Windows".into())
+fn register(_hk: Hotkey, _binding: &str, _on_press: impl Fn() + Send + 'static) -> Result<Registration, CoreError> {
+    Err(CoreError::HotkeyUnsupported)
 }
 
 /// Parse e.g. "Ctrl+Shift+Space", "F9", "Alt+R".
@@ -133,7 +135,7 @@ mod system_tests {
             println!("PROBE {b}: {}", match &r {
                 Ok(Some(_)) => "free".to_owned(),
                 Ok(None) => "off".to_owned(),
-                Err(e) => e.clone(),
+                Err(e) => e.to_string(),
             });
         }
     }

@@ -10,29 +10,21 @@
 
 use std::path::Path;
 
+use crate::core::error::CoreError;
 use crate::core::types::{Rgb, ThemeColors, THEME_COLOR_ROLES};
 
 /// `optional`: a missing file is normal (the default name), not a problem.
-pub fn load(path: &Path, optional: bool) -> (ThemeColors, Option<String>) {
+pub fn load(path: &Path, optional: bool) -> (ThemeColors, Option<CoreError>) {
+    let problem = |problems| CoreError::Theme { path: path.to_owned(), problems };
     match std::fs::read_to_string(path) {
         Ok(text) => {
             let (colors, problems) = parse(&text);
-            let message = (!problems.is_empty()).then(|| {
-                format!(
-                    "{}: {}; default colors are used for these",
-                    path.display(),
-                    problems.join("; ")
-                )
-            });
-            (colors, message)
+            (colors, (!problems.is_empty()).then(|| problem(problems)))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && optional => {
             (ThemeColors::default(), None)
         }
-        Err(e) => (
-            ThemeColors::default(),
-            Some(format!("theme file {}: {e}; default colors are used", path.display())),
-        ),
+        Err(e) => (ThemeColors::default(), Some(problem(vec![e.to_string()]))),
     }
 }
 

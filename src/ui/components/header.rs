@@ -40,12 +40,12 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
                 ),
                 ModelState::Failed { error, files_missing } => {
                     let label = if *files_missing { s.status_models_missing } else { s.status_models_failed };
-                    (Tone::Error, label.to_owned(), Some(error.clone()))
+                    (Tone::Error, label.to_owned(), Some(s.error(error)))
                 }
                 ModelState::Ready { engine, load_secs } => (
                     Tone::Done,
                     short_engine(engine).to_owned(),
-                    Some(format!("{}: {engine} ({load_secs:.1} s)", s.status_model_ready)),
+                    Some(format!("{}: {engine} ({load_secs:.1} {})", s.status_model_ready, s.settings_window.seconds_short)),
                 ),
             };
             let chip = status_badge::chip(ui, theme, tone, &text);

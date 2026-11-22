@@ -41,9 +41,9 @@ impl TomlProvider {
     }
 
     /// Reads the optional `[ui] theme_file` (relative = next to the config) into
-    /// `settings.ui.theme_colors`. Problems come back as one user-facing message; the
+    /// `settings.ui.theme_colors`. Problems come back as one `CoreError::Theme`; the
     /// affected roles keep their default colors.
-    pub fn load_theme(&self, settings: &mut Settings) -> Option<String> {
+    pub fn load_theme(&self, settings: &mut Settings) -> Option<CoreError> {
         let file = &settings.ui.theme_file;
         if file.as_os_str().is_empty() {
             return None;
@@ -591,7 +591,7 @@ min_silence_duration = 1.0
         std::fs::write(dir.join("theme.toml"), "[colors]\naccent = \"#4fc3f7\"\nbogus = \"#000000\"\n")
             .unwrap();
         let problem = store.load_theme(&mut s);
-        assert!(problem.is_some_and(|p| p.contains("bogus")));
+        assert!(problem.is_some_and(|p| p.to_string().contains("bogus")));
         assert_eq!(s.ui.theme_colors.0.keys().collect::<Vec<_>>(), ["accent"]);
 
         // A custom name that does not exist is reported.
