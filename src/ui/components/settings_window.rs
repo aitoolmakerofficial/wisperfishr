@@ -17,6 +17,9 @@ use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
 use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggle};
 
+/// Space across the sidebar line (egui's default); the scroll bar mirrors its gap.
+const SEPARATOR_SPACING: f32 = 6.0;
+
 /// Log levels accepted by `[logging] level`.
 const LOG_LEVELS: &[&str] = &["error", "warn", "info", "debug"];
 
@@ -134,23 +137,34 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                 }
             }
         });
-        ui.separator();
+        // Explicit spacing: the scroll bar's gap on the right is derived from it.
+        ui.add(egui::Separator::default().spacing(SEPARATOR_SPACING));
         ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), body), egui::Layout::top_down(egui::Align::Min), |ui| {
-            egui::ScrollArea::vertical().id_salt("settings_body").auto_shrink([false, false]).show(ui, |ui| {
-                let (_, title, desc) = section_text(section, ss);
-                ui.label(RichText::new(title).size(t.heading).color(p.text));
-                ui.label(RichText::new(desc).size(t.body).color(p.muted));
-                ui.add_space(sp.lg);
-                match section {
-                    SettingsSection::General => general(ui, vm, theme, ss, out),
-                    SettingsSection::Language => language(ui, vm, theme, ss, out),
-                    SettingsSection::Audio => audio(ui, vm, theme, ss, out),
-                    SettingsSection::Models => models(ui, vm, theme, ss, out),
-                    SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
-                    SettingsSection::Widget => widget(ui, vm, theme, ss, out),
-                    SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
-                }
-            });
+            // A solid bar with its own lane: the default floating bar is drawn over the content and
+            // sticks to the switches. Its gap to the content mirrors the sidebar line on the left
+            // (half of egui's 6 pt separator plus the item spacing). Always reserved, so the
+            // content keeps its width whether the section scrolls or not.
+            let gap = SEPARATOR_SPACING / 2.0 + ui.spacing().item_spacing.x;
+            ui.spacing_mut().scroll = egui::style::ScrollStyle { bar_inner_margin: gap, ..egui::style::ScrollStyle::solid() };
+            egui::ScrollArea::vertical()
+                .id_salt("settings_body")
+                .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                .show(ui, |ui| {
+                    let (_, title, desc) = section_text(section, ss);
+                    ui.label(RichText::new(title).size(t.heading).color(p.text));
+                    ui.label(RichText::new(desc).size(t.body).color(p.muted));
+                    ui.add_space(sp.lg);
+                    match section {
+                        SettingsSection::General => general(ui, vm, theme, ss, out),
+                        SettingsSection::Language => language(ui, vm, theme, ss, out),
+                        SettingsSection::Audio => audio(ui, vm, theme, ss, out),
+                        SettingsSection::Models => models(ui, vm, theme, ss, out),
+                        SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
+                        SettingsSection::Widget => widget(ui, vm, theme, ss, out),
+                        SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
+                    }
+                });
         });
     });
 }
@@ -423,6 +437,13 @@ fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Settings
 
 fn widget(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
     let Some(st) = vm.settings.as_ref() else { return };
+    // The same flag as the widget button on the main screen; saved, so it survives a restart.
+    let mut enabled = st.ui.widget.enabled;
+    row(ui, theme, ss.widget_enabled, ss.widget_enabled_desc, |ui| {
+        if toggle::switch(ui, theme, &mut enabled, ss.widget_enabled, true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.widget.enabled = enabled));
+        }
+    });
     let mut on_top = st.ui.widget.always_on_top;
     row(ui, theme, ss.always_on_top, ss.always_on_top_desc, |ui| {
         if toggle::switch(ui, theme, &mut on_top, ss.always_on_top, true).changed() {

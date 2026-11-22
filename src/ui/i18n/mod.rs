@@ -211,6 +211,8 @@ pub struct SettingsStrings {
 
     pub widget: &'static str,
     pub widget_desc: &'static str,
+    pub widget_enabled: &'static str,
+    pub widget_enabled_desc: &'static str,
     pub always_on_top: &'static str,
     pub always_on_top_desc: &'static str,
 }

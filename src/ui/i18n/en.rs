@@ -131,6 +131,8 @@ pub static STRINGS: Strings = Strings {
 
         widget: "Widget",
         widget_desc: "A small window with the record button and the audio level. Toggled by the button next to the language.",
+        widget_enabled: "Show the widget",
+        widget_enabled_desc: "A small window with recording. Stays on the next time the app starts.",
         always_on_top: "Always on top",
         always_on_top_desc: "The widget stays above other windows.",
     },
