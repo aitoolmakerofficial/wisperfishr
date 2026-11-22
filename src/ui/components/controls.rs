@@ -25,8 +25,8 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, out: &mut Vec<Co
         {
             out.push(Command::Start);
         }
-        // Level and timer data arrive with Event::AudioLevel (amber plan step 3).
-        level_meter::show(ui, theme, &[], 0.0, vm.recording(), theme.geometry.meter_width);
+        let elapsed = vm.elapsed_secs(std::time::Instant::now());
+        level_meter::show(ui, theme, &vm.levels, elapsed, vm.recording(), theme.geometry.meter_width);
 
         let (tone, label) = match &vm.session {
             SessionState::Recording(_) if vm.speech => (Tone::Recording, "speech"),

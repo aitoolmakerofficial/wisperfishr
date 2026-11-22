@@ -11,6 +11,18 @@ pub fn format_timer(secs: f32) -> String {
     format!("{:02}:{:02}", total / 60, total % 60)
 }
 
+/// Quietest level shown above the baseline, dBFS.
+const FLOOR_DB: f32 = -60.0;
+
+/// RMS (0..=1) → bar height (0..=1) on a dB scale: speech (−40…−10 dBFS) gets visible bars,
+/// silence stays flat.
+pub fn display_level(rms: f32) -> f32 {
+    if !(rms.is_finite() && rms > 0.0) {
+        return 0.0;
+    }
+    ((20.0 * rms.log10() - FLOOR_DB) / -FLOOR_DB).clamp(0.0, 1.0)
+}
+
 /// The newest `bars` levels, oldest first, clamped to 0..=1; missing history is silence.
 pub fn bar_levels(levels: &[f32], bars: usize) -> Vec<f32> {
     let recent = &levels[levels.len().saturating_sub(bars)..];
@@ -50,7 +62,7 @@ pub fn show(
     let bars = (area.width() / s.xs).floor().max(0.0) as usize;
     let color = if active { p.accent } else { p.faint };
     for (i, level) in bar_levels(levels, bars).into_iter().enumerate() {
-        let h = g.meter_bar + (area.height() - g.meter_bar) * level;
+        let h = g.meter_bar + (area.height() - g.meter_bar) * display_level(level);
         let x = area.left() + i as f32 * s.xs + g.meter_bar / 2.0;
         let bar = egui::Rect::from_center_size(egui::pos2(x, area.center().y), egui::vec2(g.meter_bar, h));
         painter.rect_filled(bar, corner(g.meter_bar / 2.0), color);
@@ -71,6 +83,16 @@ mod tests {
         assert_eq!(format_timer(3600.0 + 61.0), "61:01");
         assert_eq!(format_timer(-3.0), "00:00");
         assert_eq!(format_timer(f32::NAN), "00:00");
+    }
+
+    #[test]
+    fn display_level_is_logarithmic() {
+        assert_eq!(display_level(0.0), 0.0);
+        assert_eq!(display_level(f32::NAN), 0.0);
+        assert_eq!(display_level(1.0), 1.0);
+        assert!((display_level(0.001) - 0.0).abs() < 1e-6); // -60 dB
+        assert!((display_level(0.01) - 1.0 / 3.0).abs() < 1e-3); // -40 dB
+        assert!(display_level(0.1) > display_level(0.01));
     }
 
     #[test]

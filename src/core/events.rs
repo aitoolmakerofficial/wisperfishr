@@ -43,6 +43,9 @@ pub enum Event {
     // Session
     SessionStarted(CaptureInfo),
     SpeechActive(bool),
+    /// RMS of the latest 50 ms of captured audio at the model rate, 0..=1; at most 20 per
+    /// second of audio. A level only, never samples (Art. 8.1).
+    AudioLevel(f32),
     PhraseReady(Phrase),
     /// Stop requested; the tail is being transcribed.
     SessionFinishing,

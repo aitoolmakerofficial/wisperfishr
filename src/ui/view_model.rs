@@ -1,6 +1,11 @@
 //! Window state, built only from `Event`s (Art. 6.2), plus UI-local edit buffers.
 
+use std::time::{Duration, Instant};
+
 use crate::core::events::{Command, Event};
+
+/// Audio levels kept for the meter (more than its bars).
+pub const LEVEL_HISTORY: usize = 64;
 use crate::core::types::{rtf, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -53,6 +58,13 @@ pub struct ViewModel {
 
     pub metrics: MetricsSnapshot,
     pub status: String,
+
+    /// Recent `AudioLevel` values of the current session, newest last.
+    pub levels: Vec<f32>,
+    /// Set by `SessionStarted`; cleared when capture stops.
+    recording_since: Option<Instant>,
+    /// Length of the last recording, shown after it stops.
+    recorded: Duration,
 }
 
 impl Default for ViewModel {
@@ -73,6 +85,9 @@ impl Default for ViewModel {
             edits: Edits::default(),
             metrics: MetricsSnapshot::default(),
             status: String::new(),
+            levels: Vec::new(),
+            recording_since: None,
+            recorded: Duration::ZERO,
         }
     }
 }
@@ -101,7 +116,19 @@ impl ViewModel {
         (Some(&s) != self.settings.as_ref()).then_some(Command::ApplySettings(s))
     }
 
+    /// Recording time: running while capturing, frozen after Stop.
+    pub fn elapsed_secs(&self, now: Instant) -> f32 {
+        self.recording_since
+            .map_or(self.recorded, |since| now.saturating_duration_since(since))
+            .as_secs_f32()
+    }
+
     pub fn apply(&mut self, event: Event) {
+        self.apply_at(event, Instant::now());
+    }
+
+    /// `apply` with an explicit clock (tests).
+    pub fn apply_at(&mut self, event: Event, now: Instant) {
         match event {
             Event::ModelsLoading => self.model = ModelState::Loading,
             Event::ModelsReady { engine, load_secs } => {
@@ -141,6 +168,14 @@ impl ViewModel {
             Event::SessionStarted(info) => {
                 self.status = format!("recording: {} @ {} Hz", info.device_name, info.sample_rate);
                 self.session = SessionState::Recording(info);
+                self.levels.clear();
+                self.recording_since = Some(now);
+                self.recorded = Duration::ZERO;
+            }
+            Event::AudioLevel(level) => {
+                self.levels.push(level);
+                let excess = self.levels.len().saturating_sub(LEVEL_HISTORY);
+                self.levels.drain(..excess);
             }
             Event::SpeechActive(s) => self.speech = s,
             Event::PhraseReady(p) => {
@@ -153,10 +188,13 @@ impl ViewModel {
                 self.last_rtf = Some(p.rtf());
             }
             Event::SessionFinishing => {
+                self.stop_timer(now);
                 self.session = SessionState::Finishing;
                 self.status = "finishing transcription…".into();
             }
             Event::SessionStopped { .. } => {
+                self.stop_timer(now);
+                self.levels.clear();
                 self.session = SessionState::Idle;
                 self.speech = false;
                 self.status = "done".into();
@@ -171,6 +209,12 @@ impl ViewModel {
             Event::Copied => self.status = "transcript copied to clipboard".into(),
             Event::Metrics(m) => self.metrics = m,
             Event::Error(e) => self.status = e,
+        }
+    }
+
+    fn stop_timer(&mut self, now: Instant) {
+        if let Some(since) = self.recording_since.take() {
+            self.recorded = now.saturating_duration_since(since);
         }
     }
 }
@@ -201,6 +245,36 @@ mod tests {
         vm.apply(Event::TranscriptCleared);
         assert!(vm.transcript.is_empty());
         assert_eq!(vm.rtf_total(), None);
+    }
+
+    #[test]
+    fn timer_runs_from_session_start_and_freezes_on_stop() {
+        let mut vm = ViewModel::default();
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let info = CaptureInfo { device_name: "mic".into(), sample_rate: 48_000, channels: 1 };
+        assert_eq!(vm.elapsed_secs(at(0)), 0.0);
+        vm.apply_at(Event::SessionStarted(info.clone()), at(10));
+        assert_eq!(vm.elapsed_secs(at(75)), 65.0);
+        vm.apply_at(Event::SessionFinishing, at(80));
+        vm.apply_at(Event::SessionStopped { transcript: String::new() }, at(82));
+        assert_eq!(vm.elapsed_secs(at(500)), 70.0);
+        // A new session starts from zero.
+        vm.apply_at(Event::SessionStarted(info), at(600));
+        assert_eq!(vm.elapsed_secs(at(600)), 0.0);
+    }
+
+    #[test]
+    fn levels_keep_a_bounded_window_per_session() {
+        let mut vm = ViewModel::default();
+        for i in 0..(LEVEL_HISTORY + 10) {
+            vm.apply(Event::AudioLevel(i as f32 / 100.0));
+        }
+        assert_eq!(vm.levels.len(), LEVEL_HISTORY);
+        assert_eq!(vm.levels.last(), Some(&((LEVEL_HISTORY + 9) as f32 / 100.0)));
+        let info = CaptureInfo { device_name: "mic".into(), sample_rate: 48_000, channels: 1 };
+        vm.apply(Event::SessionStarted(info));
+        assert!(vm.levels.is_empty());
     }
 
     #[test]

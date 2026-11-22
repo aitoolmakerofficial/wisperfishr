@@ -118,6 +118,8 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
             format!("session started: {} @ {} Hz, {} ch", info.device_name, info.sample_rate, info.channels),
         ),
         Event::SpeechActive(on) => (Debug, format!("speech {}", if *on { "on" } else { "off" })),
+        // 20 per second: too frequent for the log, and derived from audio.
+        Event::AudioLevel(_) => return None,
         Event::PhraseReady(p) => (
             Info,
             format!(
