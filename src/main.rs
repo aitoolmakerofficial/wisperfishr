@@ -74,15 +74,21 @@ fn wire(
     if let Some(e) = load_error {
         bus.publish(Event::Error(e));
     }
-    Ok(ui::RustyfishApp::new(ui_events, commands))
+    Ok(ui::RustyfishApp::new(&cc.egui_ctx, ui_events, commands))
 }
 
 fn main() -> eframe::Result {
     let store = TomlProvider::new(config_path());
-    let (settings, mut load_error) = match store.load() {
+    let (mut settings, mut load_error) = match store.load() {
         Ok(s) => (s, None),
         Err(e) => (Settings::default(), Some(format!("{e}; using default settings"))),
     };
+    if let Some(e) = store.load_theme(&mut settings) {
+        load_error = Some(match load_error {
+            Some(prev) => format!("{prev}; {e}"),
+            None => e,
+        });
+    }
     if let Err(e) = features::logging::init(&settings.logging) {
         load_error.get_or_insert(e);
     }

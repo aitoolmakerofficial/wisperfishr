@@ -1,0 +1,44 @@
+//! The default amber theme: warm dark surfaces, cream text, amber accent.
+//! Values follow `features/amber-ui-foundation/theme-tokens.json`.
+
+use eframe::egui::Color32;
+
+use super::{Geometry, Palette, Spacing, Typography, UiTheme};
+
+pub fn theme() -> UiTheme {
+    UiTheme {
+        palette: Palette {
+            desktop: Color32::from_rgb(0x14, 0x11, 0x0d),
+            window: Color32::from_rgb(0x1b, 0x17, 0x11),
+            surface: Color32::from_rgb(0x21, 0x1c, 0x14),
+            surface_raised: Color32::from_rgb(0x2c, 0x24, 0x19),
+            surface_hover: Color32::from_rgb(0x39, 0x2d, 0x1d),
+            border: Color32::from_rgb(0x58, 0x45, 0x2c),
+            border_strong: Color32::from_rgb(0x80, 0x62, 0x3b),
+            text: Color32::from_rgb(0xf3, 0xe6, 0xcd),
+            muted: Color32::from_rgb(0xbb, 0xaa, 0x8c),
+            faint: Color32::from_rgb(0x9b, 0x89, 0x6c),
+            accent: Color32::from_rgb(0xff, 0xb6, 0x42),
+            accent_hover: Color32::from_rgb(0xff, 0xc6, 0x6b),
+            accent_ink: Color32::from_rgb(0x21, 0x15, 0x06),
+            accent_soft: Color32::from_rgb(0x44, 0x30, 0x1a),
+            danger: Color32::from_rgb(0xff, 0x77, 0x70),
+            danger_soft: Color32::from_rgb(0x3b, 0x20, 0x1c),
+            danger_border: Color32::from_rgb(0xa8, 0x4e, 0x43),
+            success: Color32::from_rgb(0x97, 0xc5, 0x8b),
+            overlay: Color32::from_rgb(0x10, 0x0c, 0x08),
+        },
+        spacing: Spacing { xs: 4.0, sm: 8.0, md: 12.0, lg: 16.0, xl: 24.0, xxl: 32.0 },
+        typography: Typography { caption: 12.0, body: 14.0, heading: 18.0, mono: 13.0 },
+        geometry: Geometry {
+            control_small: 32.0,
+            control_default: 40.0,
+            control_primary: 48.0,
+            radius_small: 6.0,
+            radius_control: 8.0,
+            radius_panel: 12.0,
+            stroke: 1.0,
+            focus_stroke: 2.0,
+        },
+    }
+}

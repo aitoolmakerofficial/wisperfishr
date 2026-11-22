@@ -1,6 +1,7 @@
 //! Settings persistence (Art. 7).
 
 mod saver;
+mod theme;
 mod toml;
 
 pub use self::toml::TomlProvider;

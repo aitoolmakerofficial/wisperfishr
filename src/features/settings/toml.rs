@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::core::error::CoreError;
 use crate::core::types::{
     CaptureSettings, ClipboardSettings, DownloadSource, HotkeySettings, LoggingSettings,
-    ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, UiSettings,
-    VadSettings,
+    ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
+    UiSettings, VadSettings, DEFAULT_THEME_FILE,
 };
 
 const VERSION: u32 = 2;
@@ -38,6 +38,24 @@ impl TomlProvider {
             migrate(&self.path, &text, &settings)?;
         }
         Ok(settings)
+    }
+
+    /// Reads the optional `[ui] theme_file` (relative = next to the config) into
+    /// `settings.ui.theme_colors`. Problems come back as one user-facing message; the
+    /// affected roles keep their default colors.
+    pub fn load_theme(&self, settings: &mut Settings) -> Option<String> {
+        let file = &settings.ui.theme_file;
+        if file.as_os_str().is_empty() {
+            return None;
+        }
+        let path = match self.path.parent() {
+            Some(dir) if file.is_relative() => dir.join(file),
+            _ => file.clone(),
+        };
+        let optional = file == Path::new(DEFAULT_THEME_FILE);
+        let (colors, problem) = super::theme::load(&path, optional);
+        settings.ui.theme_colors = colors;
+        problem
     }
 
     pub fn save(&self, s: &Settings) -> Result<(), CoreError> {
@@ -112,6 +130,7 @@ struct FileV2 {
 #[serde(default)]
 struct UiV2 {
     clear_on_start: bool,
+    theme_file: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -207,7 +226,7 @@ impl From<&Settings> for FileV2 {
         Self {
             version: VERSION,
             expected_language: s.expected_language.clone(),
-            ui: UiV2 { clear_on_start: s.ui.clear_on_start },
+            ui: UiV2 { clear_on_start: s.ui.clear_on_start, theme_file: s.ui.theme_file.clone() },
             features: FeaturesV2 {
                 capture: CaptureV2 { provider: s.capture.provider.clone(), device: s.capture.device.clone() },
                 stt: SttV2 {
@@ -253,7 +272,11 @@ impl From<FileV2> for Settings {
         let x = f.features;
         Settings {
             expected_language: f.expected_language,
-            ui: UiSettings { clear_on_start: f.ui.clear_on_start },
+            ui: UiSettings {
+                clear_on_start: f.ui.clear_on_start,
+                theme_file: f.ui.theme_file,
+                theme_colors: ThemeColors::default(),
+            },
             capture: CaptureSettings { provider: x.capture.provider, device: x.capture.device },
             stt: SttSettings {
                 provider: x.stt.provider,
@@ -488,6 +511,37 @@ min_silence_duration = 1.0
         let rewritten = std::fs::read_to_string(&path).unwrap();
         assert!(rewritten.contains("version = 2"));
         assert_eq!(from_toml(&rewritten).unwrap(), s);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn theme_file_is_read_next_to_the_config() {
+        let dir = std::env::temp_dir().join(format!("rustyfish-theme-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = TomlProvider::new(dir.join("config.toml"));
+
+        // Default name, no file: no overrides, no message.
+        let mut s = Settings::default();
+        assert_eq!(store.load_theme(&mut s), None);
+        assert!(s.ui.theme_colors.0.is_empty());
+
+        std::fs::write(dir.join("theme.toml"), "[colors]\naccent = \"#4fc3f7\"\nbogus = \"#000000\"\n")
+            .unwrap();
+        let problem = store.load_theme(&mut s);
+        assert!(problem.is_some_and(|p| p.contains("bogus")));
+        assert_eq!(s.ui.theme_colors.0.keys().collect::<Vec<_>>(), ["accent"]);
+
+        // A custom name that does not exist is reported.
+        s.ui.theme_file = PathBuf::from("mine.toml");
+        assert!(store.load_theme(&mut s).is_some());
+        assert!(s.ui.theme_colors.0.is_empty());
+
+        // Theme colors are not written into config.toml; theme_file is.
+        let mut with_colors = Settings::default();
+        store.load_theme(&mut with_colors);
+        let text = to_toml(&with_colors).unwrap();
+        assert!(text.contains("theme_file = \"theme.toml\"") && !text.contains("4fc3f7"));
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

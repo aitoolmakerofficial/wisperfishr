@@ -3,18 +3,19 @@
 use eframe::egui;
 
 use crate::core::events::Command;
+use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{SessionState, ViewModel};
 
-pub fn show(ui: &mut egui::Ui, vm: &ViewModel, out: &mut Vec<Command>) {
+pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, out: &mut Vec<Command>) {
     ui.horizontal(|ui| {
         if vm.recording() {
             if ui.button("⏹ Stop").clicked() {
                 out.push(Command::Stop);
             }
             let (color, label) = if vm.speech {
-                (egui::Color32::LIGHT_GREEN, "● speech")
+                (theme.palette.success, "● speech")
             } else {
-                (egui::Color32::GRAY, "● listening")
+                (theme.palette.muted, "● listening")
             };
             let device = match &vm.session {
                 SessionState::Recording(info) => format!("{} @ {} Hz", info.device_name, info.sample_rate),

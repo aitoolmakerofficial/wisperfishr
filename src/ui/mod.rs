@@ -2,6 +2,7 @@
 
 mod app;
 mod components;
+mod theme;
 mod view_model;
 
 pub use app::RustyfishApp;

@@ -1,5 +1,6 @@
 //! Data that flows through the dictation pipeline and the event bus.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// Sample rate required by the STT and VAD models.
@@ -117,7 +118,60 @@ pub struct LoggingSettings {
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiSettings {
     pub clear_on_start: bool,
+    /// Optional color overrides file; relative = next to the config. Empty = none.
+    pub theme_file: PathBuf,
+    /// Overrides read from `theme_file` at startup; not written back to the config.
+    pub theme_colors: ThemeColors,
 }
+
+/// Default name of the optional theme file next to the config.
+pub const DEFAULT_THEME_FILE: &str = "theme.toml";
+
+/// Color roles of the UI theme that `theme.toml` may override (amber token catalog names).
+pub const THEME_COLOR_ROLES: [&str; 19] = [
+    "desktop",
+    "window",
+    "surface",
+    "surface-raised",
+    "surface-hover",
+    "border",
+    "border-strong",
+    "text",
+    "muted",
+    "faint",
+    "accent",
+    "accent-hover",
+    "accent-ink",
+    "accent-soft",
+    "danger",
+    "danger-soft",
+    "danger-border",
+    "success",
+    "overlay",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+impl Rgb {
+    /// Parses `#rrggbb`.
+    pub fn from_hex(s: &str) -> Option<Self> {
+        let hex = s.strip_prefix('#')?;
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+        Some(Self { r: byte(0)?, g: byte(2)?, b: byte(4)? })
+    }
+}
+
+/// Theme color overrides: only the overridden roles (from `THEME_COLOR_ROLES`), validated.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThemeColors(pub BTreeMap<String, Rgb>);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptureSettings {
@@ -201,7 +255,11 @@ impl Default for Settings {
             "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main";
         Self {
             expected_language: "en".into(),
-            ui: UiSettings { clear_on_start: true },
+            ui: UiSettings {
+                clear_on_start: true,
+                theme_file: PathBuf::from(DEFAULT_THEME_FILE),
+                theme_colors: ThemeColors::default(),
+            },
             capture: CaptureSettings { provider: "cpal".into(), device: String::new() },
             stt: SttSettings {
                 provider: "parakeet".into(),
@@ -278,6 +336,15 @@ mod tests {
     fn rtf_basic() {
         assert!((rtf(1.0, 4.0) - 0.25).abs() < 1e-6);
         assert_eq!(rtf(1.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn rgb_from_hex() {
+        assert_eq!(Rgb::from_hex("#ffb642"), Some(Rgb { r: 0xff, g: 0xb6, b: 0x42 }));
+        assert_eq!(Rgb::from_hex("#FFB642"), Some(Rgb { r: 0xff, g: 0xb6, b: 0x42 }));
+        for bad in ["ffb642", "#ffb64", "#ffb6420", "#ggb642", "", "#", "#ффb6"] {
+            assert_eq!(Rgb::from_hex(bad), None, "{bad}");
+        }
     }
 
     #[test]

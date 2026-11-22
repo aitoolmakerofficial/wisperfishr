@@ -1,0 +1,29 @@
+# rustyfish UI color overrides. Copy to theme.toml next to config.toml (or set
+# [ui] theme_file in config.toml). Read at startup.
+#
+# Only colors can be overridden; sizes are fixed in code. Uncomment a role to change it,
+# every role you leave out keeps the amber default shown here. Colors are "#rrggbb".
+# If you change only `accent` (or `danger`), its hover/soft/border companions are derived
+# automatically; set them explicitly to override the derivation.
+# An unknown role or a malformed color is reported in the window; the default is used.
+
+[colors]
+# desktop        = "#14110d"   # sunken areas, text field wells
+# window         = "#1b1711"   # window background
+# surface        = "#211c14"   # panels and sections
+# surface-raised = "#2c2419"   # buttons, dialogs
+# surface-hover  = "#392d1d"   # hovered controls
+# border         = "#58452c"
+# border-strong  = "#80623b"   # hovered and open controls
+# text           = "#f3e6cd"
+# muted          = "#bbaa8c"   # secondary labels
+# faint          = "#9b896c"   # hints, weak text
+# accent         = "#ffb642"   # brand, primary actions, focus, selection
+# accent-hover   = "#ffc66b"
+# accent-ink     = "#211506"   # text on accent-filled controls
+# accent-soft    = "#44301a"   # selection and pressed backgrounds
+# danger         = "#ff7770"   # errors, Stop
+# danger-soft    = "#3b201c"
+# danger-border  = "#a84e43"
+# success        = "#97c58b"
+# overlay        = "#100c08"   # shadows, modal backdrop

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use eframe::egui;
 
 use crate::core::events::Command;
+use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{DownloadState, ModelState, ViewModel};
 
 const LANGUAGES: &[(&str, &str)] = &[
@@ -17,7 +18,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("ru", "Russian"),
 ];
 
-pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, out: &mut Vec<Command>) {
+pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, out: &mut Vec<Command>) {
     let Some(settings) = vm.settings.clone() else {
         ui.label("loading settings…");
         return;
@@ -62,6 +63,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, out: &mut Vec<Command>) {
         ui.label("Start/stop hotkey:");
         ui.add(
             egui::TextEdit::singleline(&mut vm.edits.hotkey)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text("e.g. Ctrl+Shift+Space, F9; empty = off")
                 .desired_width(180.0),
         );
@@ -69,17 +71,27 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, out: &mut Vec<Command>) {
             let binding = vm.edits.hotkey.trim().to_owned();
             out.extend(vm.change_settings(|s| s.hotkey.binding = binding));
         }
-        let color = if vm.hotkey_active { egui::Color32::LIGHT_GREEN } else { egui::Color32::GRAY };
+        let color = if vm.hotkey_active { theme.palette.success } else { theme.palette.muted };
         ui.colored_label(color, &vm.hotkey_status);
     });
 
     ui.horizontal(|ui| {
         ui.label("Model dir:");
-        ui.add_enabled(!busy, egui::TextEdit::singleline(&mut vm.edits.model_dir).desired_width(420.0));
+        ui.add_enabled(
+            !busy,
+            egui::TextEdit::singleline(&mut vm.edits.model_dir)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(420.0),
+        );
     });
     ui.horizontal(|ui| {
         ui.label("VAD model:");
-        ui.add_enabled(!busy, egui::TextEdit::singleline(&mut vm.edits.vad_model).desired_width(420.0));
+        ui.add_enabled(
+            !busy,
+            egui::TextEdit::singleline(&mut vm.edits.vad_model)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(420.0),
+        );
         let loading = matches!(vm.model, ModelState::Loading)
             || matches!(vm.download, DownloadState::Running(_));
         if ui.add_enabled(!busy && !loading, egui::Button::new("Load")).clicked() {

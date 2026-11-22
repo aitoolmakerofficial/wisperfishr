@@ -1,0 +1,93 @@
+//! The UI theme (amber plan, section 3): one set of semantic colors and sizes.
+//!
+//! Every color and size used by the window comes from `UiTheme`. Colors may be overridden by
+//! the user (`theme.toml`, delivered through `Settings`); sizes are code constants in `amber.rs`.
+//! `style.rs` is the only place that translates the theme into egui.
+
+mod amber;
+mod overrides;
+pub mod style;
+
+use eframe::egui::Color32;
+
+use crate::core::types::ThemeColors;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiTheme {
+    pub palette: Palette,
+    pub spacing: Spacing,
+    pub typography: Typography,
+    pub geometry: Geometry,
+}
+
+impl UiTheme {
+    /// The amber default with the user's color overrides applied.
+    pub fn new(overrides: &ThemeColors) -> Self {
+        let mut theme = amber::theme();
+        overrides::apply(&mut theme.palette, overrides);
+        theme
+    }
+}
+
+/// Semantic color roles; names match `core::types::THEME_COLOR_ROLES`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palette {
+    /// Behind the window content (sunken areas, text field wells).
+    pub desktop: Color32,
+    pub window: Color32,
+    pub surface: Color32,
+    pub surface_raised: Color32,
+    pub surface_hover: Color32,
+    pub border: Color32,
+    pub border_strong: Color32,
+    pub text: Color32,
+    pub muted: Color32,
+    pub faint: Color32,
+    pub accent: Color32,
+    pub accent_hover: Color32,
+    /// Text and icons on accent-filled controls.
+    pub accent_ink: Color32,
+    pub accent_soft: Color32,
+    pub danger: Color32,
+    pub danger_soft: Color32,
+    pub danger_border: Color32,
+    pub success: Color32,
+    /// Shadows and modal backdrops.
+    pub overlay: Color32,
+}
+
+/// Spacing scale, logical points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spacing {
+    pub xs: f32,
+    pub sm: f32,
+    pub md: f32,
+    pub lg: f32,
+    pub xl: f32,
+    pub xxl: f32,
+}
+
+/// Font sizes, logical points (egui built-in fonts, decision Q5).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Typography {
+    pub caption: f32,
+    pub body: f32,
+    pub heading: f32,
+    pub mono: f32,
+}
+
+/// Control heights, corner radii and stroke widths, logical points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Geometry {
+    pub control_small: f32,
+    /// Height of every default control (buttons, selects, text fields).
+    pub control_default: f32,
+    /// Height of the primary Record/Stop action.
+    pub control_primary: f32,
+    pub radius_small: f32,
+    pub radius_control: f32,
+    pub radius_panel: f32,
+    pub stroke: f32,
+    /// Keyboard focus and text cursor.
+    pub focus_stroke: f32,
+}
