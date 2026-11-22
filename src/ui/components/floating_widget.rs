@@ -20,6 +20,7 @@ use crate::ui::widgets::level_meter;
 use crate::ui::widgets::state::corner;
 use crate::ui::widgets::status_badge;
 
+use super::header::mark_icon;
 use super::transcript::status_line;
 
 /// How long the widget must stay in place before its position is saved.
@@ -155,7 +156,7 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
         let mark_fill = if mark_resp.hovered() { p.surface_hover } else { p.accent_soft };
         ui.painter().rect(mark, corner(g.radius_control), mark_fill, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
         let logo = Rect::from_center_size(mark.center(), egui::vec2(g.icon * 1.5, g.icon * 1.5));
-        icons::paint(ui.painter(), logo, Icon::Logo, p.accent, g.icon_stroke);
+        icons::paint(ui.painter(), logo, mark_icon(vm), p.accent, g.icon_stroke);
         if mark_resp.clicked() {
             ui.ctx().send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(false));
             ui.ctx().send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);

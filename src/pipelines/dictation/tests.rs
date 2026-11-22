@@ -354,3 +354,77 @@ fn muted_microphone_keeps_recording() {
     cmd.send(Command::Stop);
     wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
 }
+
+fn sleepy(secs: u32) -> Settings {
+    let mut s = Settings::default();
+    s.stt.unload_after_secs = secs;
+    s
+}
+
+fn counting_stt(f: &mut ProviderFactory, fail_after: usize) -> Arc<Mutex<usize>> {
+    let loads = Arc::new(Mutex::new(0));
+    let counter = loads.clone();
+    f.stt = Arc::new(move |_s: &Settings| {
+        let mut n = counter.lock().unwrap();
+        *n += 1;
+        if *n > fail_after {
+            return Err(CoreError::ModelLoad("gone".into()));
+        }
+        Ok(Box::new(FakeStt) as Box<dyn SttProvider>)
+    });
+    loads
+}
+
+#[test]
+fn idle_model_sleeps_and_recording_wakes_it_without_losing_words() {
+    let mut f = factory(vec![1.0, 0.0, 2.0]);
+    let loads = counting_stt(&mut f, usize::MAX);
+    let (cmd, ev) = start_with(sleepy(1), f);
+    wait_for(&ev, |e| *e == Event::ModelsSleeping);
+
+    cmd.send(Command::Start);
+    let started = wait_for(&ev, |e| matches!(e, Event::SessionStarted(_)));
+    assert!(started.iter().any(|e| *e == Event::ModelsWaking), "{started:?}");
+    cmd.send(Command::Stop);
+    let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
+    assert_eq!(transcript(&seen).as_deref(), Some("w1 w2"));
+    assert_eq!(*loads.lock().unwrap(), 2);
+
+    wait_for(&ev, |e| *e == Event::ModelsSleeping);
+}
+
+#[test]
+fn zero_delay_never_unloads() {
+    let (_cmd, ev) = start_with(sleepy(0), factory(vec![]));
+    let seen = quiet(&ev, Duration::from_millis(300));
+    assert!(!seen.iter().any(|e| *e == Event::ModelsSleeping), "{seen:?}");
+}
+
+#[test]
+fn failed_wake_reports_and_ends_the_session() {
+    let mut f = factory(vec![1.0]);
+    counting_stt(&mut f, 1);
+    let (cmd, ev) = start_with(sleepy(1), f);
+    wait_for(&ev, |e| *e == Event::ModelsSleeping);
+    cmd.send(Command::Start);
+    let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
+    assert!(seen.iter().any(|e| matches!(e, Event::ModelsFailed { .. })), "{seen:?}");
+    cmd.send(Command::Start);
+    wait_for(&ev, |e| matches!(e, Event::Error(m) if m.contains("not loaded")));
+}
+
+#[test]
+fn stt_settings_changed_while_sleeping_apply_on_wake() {
+    let mut f = factory(vec![1.0]);
+    let loads = counting_stt(&mut f, usize::MAX);
+    let (cmd, ev) = start_with(sleepy(1), f);
+    wait_for(&ev, |e| *e == Event::ModelsSleeping);
+    let mut s = sleepy(1);
+    s.stt.num_threads = 3;
+    cmd.send(Command::ApplySettings(s));
+    let seen = quiet(&ev, Duration::from_millis(200));
+    assert!(!seen.iter().any(|e| *e == Event::ModelsLoading), "{seen:?}");
+    assert_eq!(*loads.lock().unwrap(), 1);
+    assert_eq!(session_device(&cmd, &ev), "default");
+    assert_eq!(*loads.lock().unwrap(), 2);
+}

@@ -99,6 +99,8 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
     use Level::{Debug, Error, Info};
     Some(match event {
         Event::ModelsLoading => (Info, "models loading".into()),
+        Event::ModelsSleeping => (Info, "stt model unloaded after idle time".into()),
+        Event::ModelsWaking => (Info, "stt model waking".into()),
         Event::ModelsReady { engine, load_secs } => {
             (Info, format!("models ready: {engine} in {load_secs:.1} s"))
         }

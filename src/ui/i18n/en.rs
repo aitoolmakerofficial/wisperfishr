@@ -25,6 +25,8 @@ pub static STRINGS: Strings = Strings {
     status_finishing: "Processing…",
     status_text_ready: "Text ready",
     status_model_ready: "Model loaded",
+    status_model_sleeping: "Model unloaded",
+    status_model_sleeping_hint: "Memory freed, the model loads when you record",
     status_downloading: "Downloading model…",
 
     transcript: "Transcript",
@@ -127,6 +129,11 @@ pub static STRINGS: Strings = Strings {
         log_level_desc: "Technical log without text or audio.",
         threads: "Recognition threads",
         threads_desc: "Changing it reloads the model right away.",
+        unload_after: "Unload model when idle",
+        unload_after_desc: "Frees memory. Recording starts at once; text appears once the model loads (~2 s).",
+        never: "Never",
+        seconds_short: "s",
+        minutes_short: "min",
         auto: "Auto",
 
         widget: "Widget",

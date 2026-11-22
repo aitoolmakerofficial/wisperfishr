@@ -178,6 +178,7 @@ struct SttV2 {
     provider: String,
     model_dir: PathBuf,
     num_threads: u32,
+    unload_after_secs: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,6 +267,7 @@ impl From<&Settings> for FileV2 {
                     provider: s.stt.provider.clone(),
                     model_dir: s.stt.model_dir.clone(),
                     num_threads: s.stt.num_threads,
+                    unload_after_secs: s.stt.unload_after_secs,
                 },
                 vad: VadV2 {
                     provider: s.vad.provider.clone(),
@@ -326,6 +328,7 @@ impl From<FileV2> for Settings {
                 provider: x.stt.provider,
                 model_dir: x.stt.model_dir,
                 num_threads: x.stt.num_threads,
+                unload_after_secs: x.stt.unload_after_secs,
             },
             vad: VadSettings {
                 provider: x.vad.provider,
@@ -510,6 +513,7 @@ min_silence_duration = 1.0
         let mut s = Settings::default();
         s.expected_language = "sk".into();
         s.stt.num_threads = 3;
+        s.stt.unload_after_secs = 120;
         s.hotkey.binding = "F9".into();
         s.sound_cues.volume = 0.7;
         s.selected_languages = vec!["de".into(), "uk".into()];

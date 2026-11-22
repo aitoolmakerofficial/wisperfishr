@@ -16,6 +16,10 @@ pub enum ModelState {
     NotLoaded,
     Loading,
     Ready { engine: String, load_secs: f32 },
+    /// STT unloaded after idle time; a recording wakes it.
+    Sleeping { engine: String },
+    /// A recording is running while the STT model loads.
+    Waking { engine: String },
     /// Loading failed; `files_missing` tells absent files from files that did not load.
     Failed { error: String, files_missing: bool },
 }
@@ -168,9 +172,13 @@ impl ViewModel {
         matches!(self.model, ModelState::Ready { .. })
     }
 
-    /// Record is available only with loaded models and no session running or finishing.
+    pub fn models_sleeping(&self) -> bool {
+        matches!(self.model, ModelState::Sleeping { .. })
+    }
+
+    /// Record is available with loaded or sleeping models and no session running or finishing.
     pub fn can_record(&self) -> bool {
-        self.models_ready() && !self.busy()
+        (self.models_ready() || self.models_sleeping()) && !self.busy()
     }
 
     pub fn status(&self) -> AppStatus {
@@ -222,6 +230,8 @@ impl ViewModel {
     pub fn apply_at(&mut self, event: Event, now: Instant) {
         match event {
             Event::ModelsLoading => self.model = ModelState::Loading,
+            Event::ModelsSleeping => self.model = ModelState::Sleeping { engine: self.engine() },
+            Event::ModelsWaking => self.model = ModelState::Waking { engine: self.engine() },
             Event::ModelsReady { engine, load_secs } => {
                 self.model = ModelState::Ready { engine, load_secs };
                 self.last_error = None;
@@ -309,6 +319,13 @@ impl ViewModel {
         }
     }
 
+    fn engine(&self) -> String {
+        match &self.model {
+            ModelState::Ready { engine, .. } | ModelState::Sleeping { engine } | ModelState::Waking { engine } => engine.clone(),
+            _ => String::new(),
+        }
+    }
+
     fn stop_timer(&mut self, now: Instant) {
         if let Some(since) = self.recording_since.take() {
             self.recorded = now.saturating_duration_since(since);
@@ -376,6 +393,21 @@ mod tests {
         assert!(!vm.can_record(), "no new recording while finishing");
         vm.apply(Event::SessionStopped { transcript: "hi".into() });
         assert_eq!(vm.status(), AppStatus::TextReady);
+    }
+
+    #[test]
+    fn sleeping_model_still_records() {
+        let mut vm = ready();
+        vm.apply(Event::ModelsSleeping);
+        assert_eq!(vm.model, ModelState::Sleeping { engine: "e".into() });
+        assert_eq!(vm.status(), AppStatus::Ready);
+        assert!(vm.can_record() && vm.models_sleeping());
+        vm.apply(Event::ModelsWaking);
+        vm.apply(Event::SessionStarted(info()));
+        assert_eq!(vm.status(), AppStatus::Recording);
+        assert!(!vm.models_sleeping());
+        vm.apply(Event::ModelsReady { engine: "e".into(), load_secs: 1.5 });
+        assert!(vm.models_ready());
     }
 
     #[test]
