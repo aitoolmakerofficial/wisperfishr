@@ -14,6 +14,8 @@ pub enum Command {
     /// User confirmed downloading the missing model files (Art. 8.2).
     DownloadModels,
     RefreshDevices,
+    /// Copy the current transcript to the clipboard (Copy button).
+    CopyTranscript,
     /// Replace settings; published as `SettingsChanged`, persisted by a listener.
     ApplySettings(Settings),
 }
@@ -47,6 +49,11 @@ pub enum Event {
     /// Session finished, tail flushed. Carries the full session transcript (Art. 4.6).
     SessionStopped { transcript: String },
     TranscriptCleared,
+
+    // Clipboard
+    /// Explicit copy request carrying the transcript (from `Command::CopyTranscript`).
+    CopyRequested { transcript: String },
+    Copied,
 
     Metrics(MetricsSnapshot),
     Error(String),

@@ -60,6 +60,7 @@ fn wire(
     let (commands, command_rx) = CommandSender::channel();
 
     // Reactions (Art. 4.4).
+    bus.spawn_listener(Box::new(features::clipboard::AutoCopyListener::system()), commands.clone())?;
     bus.spawn_listener(Box::new(features::hotkey::HotkeyBinder::new()), commands.clone())?;
     bus.spawn_listener(Box::new(features::models::ModelDownloader), commands.clone())?;
     bus.spawn_listener(Box::new(SettingsSaver::new(store, settings.clone())), commands.clone())?;

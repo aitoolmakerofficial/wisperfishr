@@ -1,6 +1,7 @@
 //! Feature providers (Art. 3): implementations of `core::interfaces` plus factories.
 
 pub mod capture;
+pub mod clipboard;
 pub mod hotkey;
 pub mod metrics;
 pub mod models;

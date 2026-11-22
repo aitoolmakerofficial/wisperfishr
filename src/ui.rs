@@ -1,5 +1,5 @@
 //! egui window. Sends `Command`s, renders state built from `Event`s.
-//! TEMPORARY (plan step 3): one file, auto-copy still here. Split in steps 4–5.
+//! TEMPORARY (plan step 4): one file. Split into view model + components in step 5.
 
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
@@ -64,7 +64,6 @@ pub struct RustyfishApp {
 
     metrics: MetricsSnapshot,
     status: String,
-    clipboard: Option<arboard::Clipboard>,
 }
 
 impl RustyfishApp {
@@ -89,7 +88,6 @@ impl RustyfishApp {
             vad_edit: String::new(),
             metrics: MetricsSnapshot::default(),
             status: String::new(),
-            clipboard: None,
         }
     }
 
@@ -112,19 +110,6 @@ impl RustyfishApp {
 
     fn busy(&self) -> bool {
         !matches!(self.session, SessionUi::Idle)
-    }
-
-    fn copy_to_clipboard(&mut self) -> Result<(), String> {
-        if self.clipboard.is_none() {
-            self.clipboard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
-        }
-        let Some(cb) = self.clipboard.as_mut() else {
-            return Err("clipboard unavailable".into());
-        };
-        cb.set_text(self.transcript.clone()).map_err(|e| {
-            self.clipboard = None;
-            e.to_string()
-        })
     }
 
     fn on_event(&mut self, ev: Event) {
@@ -175,13 +160,6 @@ impl RustyfishApp {
                 self.audio_secs += p.audio_secs;
                 self.decode_secs += p.decode_secs;
                 self.last_rtf = Some(p.rtf());
-                let auto = self.settings.as_ref().is_some_and(|s| s.clipboard.auto_copy);
-                if auto {
-                    self.status = match self.copy_to_clipboard() {
-                        Ok(()) => "phrase recognized, transcript copied to clipboard".into(),
-                        Err(e) => format!("clipboard error: {e}"),
-                    };
-                }
             }
             Event::SessionFinishing => {
                 self.session = SessionUi::Finishing;
@@ -198,6 +176,8 @@ impl RustyfishApp {
                 self.decode_secs = 0.0;
                 self.last_rtf = None;
             }
+            Event::CopyRequested { .. } => {}
+            Event::Copied => self.status = "transcript copied to clipboard".into(),
             Event::Metrics(m) => self.metrics = m,
             Event::Error(e) => self.status = e,
         }
@@ -401,16 +381,13 @@ impl eframe::App for RustyfishApp {
                 }
                 ui.separator();
                 if ui.add_enabled(!self.transcript.is_empty(), egui::Button::new("Copy")).clicked() {
-                    self.status = match self.copy_to_clipboard() {
-                        Ok(()) => "copied to clipboard".into(),
-                        Err(e) => format!("clipboard error: {e}"),
-                    };
+                    self.send(Command::CopyTranscript);
                 }
                 if let Some(s) = self.settings.clone() {
                     let mut auto = s.clipboard.auto_copy;
                     if ui
                         .toggle_value(&mut auto, "Auto-copy")
-                        .on_hover_text("Copy the transcript to the clipboard automatically.")
+                        .on_hover_text("After Stop, copy the whole transcript to the clipboard.")
                         .changed()
                     {
                         self.apply(|s| s.clipboard.auto_copy = auto);

@@ -139,6 +139,9 @@ impl Controller {
                     self.bus.publish(Event::DownloadApproved(jobs));
                 }
             }
+            Command::CopyTranscript => {
+                self.bus.publish(Event::CopyRequested { transcript: self.transcript.clone() });
+            }
             Command::RefreshDevices => {
                 self.bus.publish(Event::Devices((self.factory.list_devices)()));
             }
