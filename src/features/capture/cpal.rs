@@ -108,10 +108,33 @@ where
                 // Receiver gone = session ended; nothing to do.
                 let _ = sink.send(CaptureMsg::Frame(AudioFrame { samples, channels, sample_rate }));
             },
-            move |err| {
-                let _ = err_sink.send(CaptureMsg::Error(err.to_string()));
+            move |err: ::cpal::Error| {
+                if is_transient(err.kind()) {
+                    // Glitches the stream recovers from by itself: log only, no app error
+                    // (an app error would play the error sound on every glitch).
+                    log::warn!("audio capture glitch: {err}");
+                } else {
+                    let _ = err_sink.send(CaptureMsg::Error(err.to_string()));
+                }
             },
             None,
         )
         .map_err(|e| CoreError::Audio(e.to_string()))
+}
+
+/// Stream errors that do not stop capture: buffer xruns and automatic rerouting.
+fn is_transient(kind: ::cpal::ErrorKind) -> bool {
+    matches!(kind, ::cpal::ErrorKind::Xrun | ::cpal::ErrorKind::DeviceChanged)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xrun_and_reroute_are_transient_device_loss_is_not() {
+        assert!(is_transient(::cpal::ErrorKind::Xrun));
+        assert!(is_transient(::cpal::ErrorKind::DeviceChanged));
+        assert!(!is_transient(::cpal::ErrorKind::DeviceNotAvailable));
+    }
 }
