@@ -80,6 +80,8 @@ pub static STRINGS: Strings = Strings {
         ui_language_desc: "Меняется сразу, без перезапуска.",
         speech_language: "Ожидаемый язык речи",
         speech_language_desc: "Метаданные: Parakeet определяет язык сам.",
+        favorite_languages: "Любимые языки",
+        favorite_languages_desc: "Только они видны в списке на главном экране. Ни одного не отмечено — видны все.",
 
         audio: "Аудио",
         audio_desc: "Источник звука для записи.",

@@ -3,6 +3,7 @@
 //! Every color and size comes from `UiTheme`.
 
 pub mod button;
+pub mod choice_chip;
 pub mod empty_state;
 pub mod frame;
 pub mod icon_button;

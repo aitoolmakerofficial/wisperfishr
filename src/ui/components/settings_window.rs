@@ -14,7 +14,7 @@ use crate::ui::view_model::{DownloadState, ModelState, SettingsSection, ViewMode
 use crate::ui::widgets::button::{Button, Kind};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
-use crate::ui::widgets::{frame, nav_item, select, text_input, toggle};
+use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggle};
 
 /// Log levels accepted by `[logging] level`.
 const LOG_LEVELS: &[&str] = &["error", "warn", "info", "debug"];
@@ -219,6 +219,34 @@ fn language(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
             out.extend(vm.change_settings(|s| s.expected_language = speech));
         }
     });
+
+    caption(ui, theme, ss.favorite_languages, ss.favorite_languages_desc);
+    ui.add_space(theme.spacing.sm);
+    let (gap, min) = (theme.spacing.sm, theme.geometry.chip_min_width);
+    let avail = ui.available_width();
+    let cols = (((avail + gap) / (min + gap)).floor() as usize).max(1);
+    let chip_width = ((avail - gap * (cols - 1) as f32) / cols as f32).floor();
+    for chunk in SPEECH_LANGUAGES.chunks(cols) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (code, name) in chunk {
+                let mut on = st.favorite_languages.iter().any(|f| f == code);
+                if choice_chip::show(ui, theme, &mut on, name, chip_width).on_hover_text(*code).changed() {
+                    let favorites = toggle_favorite(&st.favorite_languages, code, on);
+                    out.extend(vm.change_settings(|s| s.favorite_languages = favorites));
+                }
+            }
+        });
+    }
+}
+
+/// Favorites with `code` added or removed, kept in the order of `SPEECH_LANGUAGES`; unknown
+/// codes from the config are kept at the end.
+pub fn toggle_favorite(favorites: &[String], code: &str, on: bool) -> Vec<String> {
+    let wanted = |c: &str| if c == code { on } else { favorites.iter().any(|f| f == c) };
+    let known = SPEECH_LANGUAGES.iter().map(|(c, _)| *c).filter(|c| wanted(c)).map(str::to_owned);
+    let unknown = favorites.iter().filter(|f| !SPEECH_LANGUAGES.iter().any(|(c, _)| c == f) && *f != code).cloned();
+    known.chain(unknown).collect()
 }
 
 fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
@@ -334,6 +362,15 @@ mod tests {
                 assert!(titles[i + 1..].iter().all(|b| b != a), "{a} repeats");
             }
         }
+    }
+
+    #[test]
+    fn favorites_toggle_in_list_order() {
+        let fav = vec!["en".to_owned(), "zz".to_owned()];
+        assert_eq!(toggle_favorite(&fav, "ru", true), ["ru", "en", "zz"]);
+        assert_eq!(toggle_favorite(&fav, "en", false), ["zz"]);
+        assert_eq!(toggle_favorite(&fav, "zz", false), ["en"]);
+        assert_eq!(toggle_favorite(&[], "de", true), ["de"]);
     }
 
     #[test]

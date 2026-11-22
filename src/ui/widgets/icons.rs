@@ -26,11 +26,15 @@ pub enum Icon {
     Sliders,
     Language,
     Chip,
+    /// Favorite off (outline).
+    Star,
+    /// Favorite on (filled).
+    StarFilled,
 }
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 18] = [
+    pub const ALL: [Icon; 20] = [
         Icon::Logo,
         Icon::Mic,
         Icon::Stop,
@@ -49,6 +53,8 @@ impl Icon {
         Icon::Sliders,
         Icon::Language,
         Icon::Chip,
+        Icon::Star,
+        Icon::StarFilled,
     ];
 }
 
@@ -179,6 +185,20 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
             .iter()
             .map(|&(x, half)| line(&[(x, 8.0 - half), (x, 8.0 + half)]))
             .collect(),
+        Icon::Star => vec![closed(&star_points())],
+        Icon::StarFilled => {
+            // A star is concave: fill the inner pentagon and the five convex tips, then outline.
+            let pts = star_points();
+            let inner: Vec<Pos2> = pts.iter().skip(1).step_by(2).map(|&(x, y)| g.p(x, y)).collect();
+            let mut v = vec![Shape::convex_polygon(inner, color, Stroke::NONE)];
+            for i in (0..pts.len()).step_by(2) {
+                let prev = pts[(i + pts.len() - 1) % pts.len()];
+                let tip = g.pts(&[prev, pts[i], pts[i + 1]]);
+                v.push(Shape::convex_polygon(tip, color, Stroke::NONE));
+            }
+            v.push(closed(&pts));
+            v
+        }
         Icon::Check => vec![line(&[(3.0, 8.5), (6.5, 12.0), (13.0, 4.5)])],
         Icon::Alert => vec![ring(8.0, 8.0, 6.5), line(&[(8.0, 4.5), (8.0, 9.0)]), dot(8.0, 11.5, 0.9)],
         Icon::Info => vec![ring(8.0, 8.0, 6.5), line(&[(8.0, 7.5), (8.0, 11.5)]), dot(8.0, 5.0, 0.9)],
@@ -232,6 +252,17 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
             v
         }
     }
+}
+
+/// Five-pointed star in design coordinates: outer and inner points alternating, tip up.
+fn star_points() -> Vec<(f32, f32)> {
+    (0..10)
+        .map(|i| {
+            let r = if i % 2 == 0 { 6.8 } else { 2.9 };
+            let a = -PI / 2.0 + i as f32 * TAU / 10.0;
+            (8.0 + r * a.cos(), 8.6 + r * a.sin())
+        })
+        .collect()
 }
 
 /// Narrows a circle point horizontally around the center: a globe meridian.

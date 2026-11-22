@@ -5,7 +5,7 @@ use std::time::Instant;
 use eframe::egui;
 
 use crate::core::events::Command;
-use crate::ui::i18n::{Strings, SPEECH_LANGUAGES};
+use crate::ui::i18n::{quick_languages, Strings};
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::ViewModel;
 use crate::ui::widgets::button::{Button, Kind, Size};
@@ -32,9 +32,13 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
             let Some(settings) = &vm.settings else {
                 return;
             };
-            let options: Vec<(String, String)> = SPEECH_LANGUAGES
-                .iter()
-                .map(|(code, name)| ((*code).to_owned(), format!("{name} ({code})")))
+            // Only the favorites (and the current language), decision of the operator.
+            let options: Vec<(String, String)> = quick_languages(&settings.favorite_languages, &settings.expected_language)
+                .into_iter()
+                .map(|(code, name)| {
+                    let label = format!("{name} ({code})");
+                    (code, label)
+                })
                 .collect();
             let mut lang = settings.expected_language.clone();
             let shown = lang.to_uppercase();

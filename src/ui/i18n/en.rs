@@ -80,6 +80,8 @@ pub static STRINGS: Strings = Strings {
         ui_language_desc: "Switches immediately, no restart.",
         speech_language: "Expected speech language",
         speech_language_desc: "Metadata: Parakeet detects the language itself.",
+        favorite_languages: "Favorite languages",
+        favorite_languages_desc: "Only these appear in the list on the main screen. None marked = all appear.",
 
         audio: "Audio",
         audio_desc: "Sound source for recording.",

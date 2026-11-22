@@ -52,6 +52,7 @@ pub fn theme() -> UiTheme {
             settings_width: 900.0,
             settings_height: 620.0,
             sidebar_width: 220.0,
+            chip_min_width: 150.0,
         },
     }
 }

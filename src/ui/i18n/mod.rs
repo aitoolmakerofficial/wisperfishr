@@ -8,16 +8,58 @@ mod ru;
 /// Interface languages: code and endonym.
 pub const UI_LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "English")];
 
-/// Expected speech languages: code and endonym (no translation needed).
+/// Expected speech languages: the 25 languages of Parakeet TDT 0.6B v3, code and endonym
+/// (no translation needed). Russian, Ukrainian and English first, then Latin-script names
+/// alphabetically, then Greek and Bulgarian.
 pub const SPEECH_LANGUAGES: &[(&str, &str)] = &[
+    ("ru", "Русский"),
+    ("uk", "Українська"),
     ("en", "English"),
+    ("cs", "Čeština"),
+    ("da", "Dansk"),
     ("de", "Deutsch"),
+    ("et", "Eesti"),
     ("es", "Español"),
     ("fr", "Français"),
-    ("el", "Ελληνικά"),
+    ("hr", "Hrvatski"),
+    ("it", "Italiano"),
+    ("lv", "Latviešu"),
+    ("lt", "Lietuvių"),
+    ("hu", "Magyar"),
+    ("mt", "Malti"),
+    ("nl", "Nederlands"),
+    ("pl", "Polski"),
+    ("pt", "Português"),
+    ("ro", "Română"),
     ("sk", "Slovenčina"),
-    ("ru", "Русский"),
+    ("sl", "Slovenščina"),
+    ("fi", "Suomi"),
+    ("sv", "Svenska"),
+    ("el", "Ελληνικά"),
+    ("bg", "Български"),
 ];
+
+/// Speech languages for the main screen: the favorites in list order, plus the current one
+/// when it is not a favorite (so the box shows the truth); all languages when there are no
+/// favorites. Unknown codes are shown by their code.
+pub fn quick_languages(favorites: &[String], current: &str) -> Vec<(String, String)> {
+    let pair = |(c, n): &(&str, &str)| ((*c).to_owned(), (*n).to_owned());
+    if favorites.is_empty() {
+        return SPEECH_LANGUAGES.iter().map(pair).collect();
+    }
+    let mut out: Vec<(String, String)> = SPEECH_LANGUAGES
+        .iter()
+        .filter(|(c, _)| favorites.iter().any(|f| f == c) || *c == current)
+        .map(pair)
+        .collect();
+    let unknown = favorites.iter().map(String::as_str).chain(std::iter::once(current));
+    for code in unknown {
+        if !code.is_empty() && !out.iter().any(|(c, _)| c == code) {
+            out.push((code.to_owned(), code.to_owned()));
+        }
+    }
+    out
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
@@ -135,6 +177,8 @@ pub struct SettingsStrings {
     pub ui_language_desc: &'static str,
     pub speech_language: &'static str,
     pub speech_language_desc: &'static str,
+    pub favorite_languages: &'static str,
+    pub favorite_languages_desc: &'static str,
 
     pub audio: &'static str,
     pub audio_desc: &'static str,
@@ -227,5 +271,27 @@ mod tests {
         let (ru, en) = (Lang::Ru.strings(), Lang::En.strings());
         assert_ne!(ru.record_start, en.record_start);
         assert_ne!(ru.transcript, en.transcript);
+    }
+
+    #[test]
+    fn quick_languages_are_favorites_in_list_order() {
+        let fav = vec!["en".to_owned(), "ru".to_owned()];
+        let codes: Vec<_> = quick_languages(&fav, "ru").into_iter().map(|(c, _)| c).collect();
+        assert_eq!(codes, ["ru", "en"]);
+    }
+
+    #[test]
+    fn quick_languages_keep_the_current_one() {
+        let fav = vec!["ru".to_owned()];
+        let codes: Vec<_> = quick_languages(&fav, "de").into_iter().map(|(c, _)| c).collect();
+        assert_eq!(codes, ["ru", "de"]);
+        let codes: Vec<_> = quick_languages(&fav, "xx").into_iter().map(|(c, _)| c).collect();
+        assert_eq!(codes, ["ru", "xx"]);
+    }
+
+    #[test]
+    fn no_favorites_means_all() {
+        assert_eq!(quick_languages(&[], "ru").len(), SPEECH_LANGUAGES.len());
+        assert_eq!(SPEECH_LANGUAGES.len(), 25);
     }
 }

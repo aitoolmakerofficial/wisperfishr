@@ -122,6 +122,7 @@ pub fn to_toml(s: &Settings) -> Result<String, CoreError> {
 struct FileV2 {
     version: u32,
     expected_language: String,
+    favorite_languages: Vec<String>,
     ui: UiV2,
     features: FeaturesV2,
 }
@@ -227,6 +228,7 @@ impl From<&Settings> for FileV2 {
         Self {
             version: VERSION,
             expected_language: s.expected_language.clone(),
+            favorite_languages: s.favorite_languages.clone(),
             ui: UiV2 {
                 clear_on_start: s.ui.clear_on_start,
                 language: s.ui.language.clone(),
@@ -277,6 +279,7 @@ impl From<FileV2> for Settings {
         let x = f.features;
         Settings {
             expected_language: f.expected_language,
+            favorite_languages: f.favorite_languages,
             ui: UiSettings {
                 clear_on_start: f.ui.clear_on_start,
                 language: f.ui.language,
@@ -473,8 +476,10 @@ min_silence_duration = 1.0
         s.stt.num_threads = 3;
         s.hotkey.binding = "F9".into();
         s.sound_cues.volume = 0.7;
+        s.favorite_languages = vec!["de".into(), "uk".into()];
         let text = to_toml(&s).unwrap();
         assert!(text.contains("[features.stt]"));
+        assert!(text.contains("favorite_languages"));
         assert_eq!(parse(&text).unwrap(), (s, Format::V2));
     }
 
@@ -496,6 +501,7 @@ min_silence_duration = 1.0
         let s = from_toml("version = 2\n[features.clipboard]\nauto_copy = true\n").unwrap();
         assert!(s.clipboard.auto_copy);
         assert_eq!(s.vad, Settings::default().vad);
+        assert_eq!(s.favorite_languages, Settings::default().favorite_languages);
     }
 
     #[test]

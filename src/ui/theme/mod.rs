@@ -115,4 +115,6 @@ pub struct Geometry {
     pub settings_width: f32,
     pub settings_height: f32,
     pub sidebar_width: f32,
+    /// Narrowest favorite chip; chips stretch to fill their row.
+    pub chip_min_width: f32,
 }

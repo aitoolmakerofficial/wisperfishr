@@ -83,6 +83,8 @@ pub struct DownloadJob {
 pub struct Settings {
     /// Expected spoken language (ISO 639-1). Metadata only for engines without a language hint.
     pub expected_language: String,
+    /// Speech languages offered on the main screen (ISO 639-1); empty = all.
+    pub favorite_languages: Vec<String>,
     pub ui: UiSettings,
     pub capture: CaptureSettings,
     pub stt: SttSettings,
@@ -257,6 +259,7 @@ impl Default for Settings {
             "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main";
         Self {
             expected_language: "en".into(),
+            favorite_languages: vec!["ru".into(), "en".into()],
             ui: UiSettings {
                 clear_on_start: true,
                 language: "ru".into(),
