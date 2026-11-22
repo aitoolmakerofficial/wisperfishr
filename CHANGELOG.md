@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-22
+
 ## [0.4.0] - 2026-11-22
 
 ## [0.3.0] - 2026-11-22
