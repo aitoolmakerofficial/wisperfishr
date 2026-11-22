@@ -8,35 +8,16 @@ mod ru;
 /// Interface languages: code and endonym.
 pub const UI_LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "English")];
 
-/// Expected speech languages: the 25 languages of Parakeet TDT 0.6B v3, code and endonym
-/// (no translation needed). Russian, Ukrainian and English first, then Latin-script names
-/// alphabetically, then Greek and Bulgarian.
+/// Expected speech languages offered by the app: the operator's working set out of the 25
+/// languages Parakeet TDT 0.6B v3 knows. Code and endonym (no translation needed).
 pub const SPEECH_LANGUAGES: &[(&str, &str)] = &[
     ("ru", "Русский"),
-    ("uk", "Українська"),
     ("en", "English"),
-    ("cs", "Čeština"),
-    ("da", "Dansk"),
     ("de", "Deutsch"),
-    ("et", "Eesti"),
     ("es", "Español"),
-    ("fr", "Français"),
-    ("hr", "Hrvatski"),
-    ("it", "Italiano"),
-    ("lv", "Latviešu"),
-    ("lt", "Lietuvių"),
     ("hu", "Magyar"),
-    ("mt", "Malti"),
-    ("nl", "Nederlands"),
-    ("pl", "Polski"),
-    ("pt", "Português"),
-    ("ro", "Română"),
     ("sk", "Slovenčina"),
-    ("sl", "Slovenščina"),
-    ("fi", "Suomi"),
-    ("sv", "Svenska"),
     ("el", "Ελληνικά"),
-    ("bg", "Български"),
 ];
 
 /// Speech languages for the main screen: the favorites in list order, plus the current one
@@ -304,6 +285,6 @@ mod tests {
     #[test]
     fn no_favorites_means_all() {
         assert_eq!(quick_languages(&[], "ru").len(), SPEECH_LANGUAGES.len());
-        assert_eq!(SPEECH_LANGUAGES.len(), 25);
+        assert_eq!(SPEECH_LANGUAGES.len(), 7);
     }
 }
