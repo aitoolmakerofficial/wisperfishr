@@ -2,6 +2,9 @@
 
 mod audio;
 mod config;
+// Domain layer. Not wired into the app until plan steps 2–3; tests cover it now.
+#[allow(dead_code)]
+mod core;
 mod download;
 mod engine;
 mod error;
