@@ -86,6 +86,7 @@ pub struct Strings {
     // Status
     pub status_models_loading: &'static str,
     pub status_models_missing: &'static str,
+    pub status_models_failed: &'static str,
     pub status_ready: &'static str,
     pub status_recording: &'static str,
     pub status_finishing: &'static str,
@@ -102,6 +103,7 @@ pub struct Strings {
     pub empty_loading_body: &'static str,
     pub empty_missing_title: &'static str,
     pub empty_missing_action: &'static str,
+    pub empty_failed_title: &'static str,
     pub empty_ready_title: &'static str,
     pub empty_ready_body: &'static str,
     pub empty_recording_title: &'static str,

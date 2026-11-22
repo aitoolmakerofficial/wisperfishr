@@ -116,8 +116,7 @@ where
                 } else {
                     // Glitches, a changed Windows default device (the stream stays on its
                     // device), refused real-time priority: recording goes on. Log only, no app
-                    // error (it would play the error sound). If audio really stops arriving,
-                    // the segmenter ends the session after a stall.
+                    // error (it would play the error sound).
                     log::warn!("audio capture: {err}");
                 }
             },

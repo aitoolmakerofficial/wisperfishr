@@ -5,9 +5,8 @@
 //! post-processing finishes and reports `SessionEnded` to the controller.
 
 use std::io;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use crate::core::bus::EventBus;
 use crate::core::events::Event;
@@ -34,12 +33,9 @@ pub(super) enum StageOut {
 
 pub(super) type SegmenterParts = (Box<dyn ResamplerProvider>, Box<dyn VadProvider>);
 
-/// No audio at all for this long ends the session: the stream died without saying so. A
-/// muted microphone still delivers (silent) audio, so muting never trips it.
-pub(super) const AUDIO_STALL: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(5) };
-
-/// Per-session segmenter. Runs until the capture channel disconnects, capture reports that
-/// the device is gone, or audio stalls; then flushes and returns its providers.
+/// Per-session segmenter. Runs until the capture channel disconnects (Stop) or capture
+/// reports that the device is gone, then flushes and returns its providers. Silence never
+/// ends a session (operator decision): only Stop or a missing device does.
 pub(super) fn spawn_segmenter(
     audio: Receiver<CaptureMsg>,
     (mut resampler, mut vad): SegmenterParts,
@@ -50,17 +46,7 @@ pub(super) fn spawn_segmenter(
         vad.reset();
         let mut speech = false;
         let mut meter = LevelMeter::default();
-        loop {
-            let msg = match audio.recv_timeout(AUDIO_STALL) {
-                Ok(msg) => msg,
-                Err(RecvTimeoutError::Disconnected) => break,
-                Err(RecvTimeoutError::Timeout) => {
-                    // End like Stop, keeping everything recognized so far.
-                    let secs = AUDIO_STALL.as_secs();
-                    bus.publish(Event::Error(format!("audio: the input device stopped sending data ({secs} s)")));
-                    break;
-                }
-            };
+        for msg in audio {
             match msg {
                 CaptureMsg::Frame(frame) => match resampler.process(&frame) {
                     Ok(samples) => {

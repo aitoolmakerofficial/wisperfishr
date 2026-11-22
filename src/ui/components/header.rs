@@ -31,7 +31,10 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
             }
             let (tone, text, hint) = match &vm.model {
                 ModelState::NotLoaded | ModelState::Loading => (Tone::Busy, s.status_models_loading.to_owned(), None),
-                ModelState::Failed(e) => (Tone::Error, s.status_models_missing.to_owned(), Some(e.clone())),
+                ModelState::Failed { error, files_missing } => {
+                    let label = if *files_missing { s.status_models_missing } else { s.status_models_failed };
+                    (Tone::Error, label.to_owned(), Some(error.clone()))
+                }
                 ModelState::Ready { engine, load_secs } => (
                     Tone::Done,
                     short_engine(engine).to_owned(),

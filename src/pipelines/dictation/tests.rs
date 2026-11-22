@@ -274,7 +274,7 @@ fn start_before_models_is_rejected_without_crash() {
     let mut f = factory(vec![]);
     f.stt = Arc::new(|_s: &Settings| Err(CoreError::ModelLoad("x".into())));
     super::spawn(Settings::default(), f, bus, rx).unwrap();
-    wait_for(&events, |e| matches!(e, Event::ModelsFailed(_)));
+    wait_for(&events, |e| matches!(e, Event::ModelsFailed { .. }));
     cmd.send(Command::Start);
     wait_for(&events, |e| matches!(e, Event::Error(m) if m.contains("not loaded")));
 }
@@ -348,19 +348,9 @@ fn muted_microphone_keeps_recording() {
     let (cmd, ev) = start_with(Settings::default(), f);
     cmd.send(Command::Start);
     wait_for(&ev, |e| matches!(e, Event::SessionStarted(_)));
-    // Silence for longer than the stall limit: still recording, no error.
-    let during = quiet(&ev, super::stages::AUDIO_STALL * 2);
+    // Long silence: still recording, no error.
+    let during = quiet(&ev, Duration::from_millis(1500));
     assert!(!during.iter().any(|e| matches!(e, Event::SessionStopped { .. } | Event::Error(_))), "{during:?}");
     cmd.send(Command::Stop);
     wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
-}
-
-#[test]
-fn stalled_capture_ends_the_session_and_keeps_the_text() {
-    // FakeCapture sends its frames once and then nothing, without an error.
-    let (cmd, ev) = start(vec![1.0, 0.0, 2.0]);
-    cmd.send(Command::Start);
-    let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
-    assert!(seen.iter().any(|e| matches!(e, Event::Error(m) if m.contains("stopped sending"))));
-    assert_eq!(transcript(&seen).as_deref(), Some("w1 w2"));
 }

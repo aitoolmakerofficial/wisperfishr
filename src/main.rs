@@ -171,7 +171,7 @@ mod e2e_tests {
         loop {
             match next() {
                 Event::ModelsReady { .. } => break,
-                Event::ModelsFailed(e) => panic!("models failed: {e}"),
+                Event::ModelsFailed { error, .. } => panic!("models failed: {error}"),
                 _ => {}
             }
         }

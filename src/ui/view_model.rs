@@ -16,7 +16,8 @@ pub enum ModelState {
     NotLoaded,
     Loading,
     Ready { engine: String, load_secs: f32 },
-    Failed(String),
+    /// Loading failed; `files_missing` tells absent files from files that did not load.
+    Failed { error: String, files_missing: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,8 +41,10 @@ pub enum AppStatus {
     ModelsLoading,
     /// Download running; the progress line.
     Downloading(String),
-    /// Models missing or failed to load; the reason.
+    /// Model files are missing; the reason.
     ModelsMissing(String),
+    /// Model files exist but failed to load; the reason.
+    ModelsFailed(String),
     Ready,
     Recording,
     Finishing,
@@ -170,7 +173,8 @@ impl ViewModel {
             (SessionState::Recording(_), ..) => AppStatus::Recording,
             (SessionState::Finishing, ..) => AppStatus::Finishing,
             (_, _, DownloadState::Running(line)) => AppStatus::Downloading(line.clone()),
-            (_, ModelState::Failed(e), _) => AppStatus::ModelsMissing(e.clone()),
+            (_, ModelState::Failed { error, files_missing: true }, _) => AppStatus::ModelsMissing(error.clone()),
+            (_, ModelState::Failed { error, files_missing: false }, _) => AppStatus::ModelsFailed(error.clone()),
             (_, ModelState::NotLoaded | ModelState::Loading, _) => AppStatus::ModelsLoading,
             _ => match &self.last_error {
                 Some(e) => AppStatus::Error(e.clone()),
@@ -217,7 +221,7 @@ impl ViewModel {
                 self.model = ModelState::Ready { engine, load_secs };
                 self.last_error = None;
             }
-            Event::ModelsFailed(e) => self.model = ModelState::Failed(e),
+            Event::ModelsFailed { error, files_missing } => self.model = ModelState::Failed { error, files_missing },
             Event::DownloadOffer(jobs) => self.download = DownloadState::Offer(jobs),
             Event::DownloadApproved(_) => self.download = DownloadState::Running(String::new()),
             Event::DownloadProgress { name, done, total } => {
@@ -233,7 +237,8 @@ impl ViewModel {
             }
             Event::DownloadFailed(e) => {
                 self.download = DownloadState::Hidden;
-                self.model = ModelState::Failed(format!("download failed: {e}"));
+                // The files are still missing; the reason is the download error.
+                self.model = ModelState::Failed { error: e, files_missing: true };
             }
             Event::SettingsChanged(s) => {
                 self.edits = Edits {
@@ -348,8 +353,11 @@ mod tests {
         let mut vm = ViewModel::default();
         assert_eq!(vm.status(), AppStatus::ModelsLoading);
         assert!(!vm.can_record());
-        vm.apply(Event::ModelsFailed("no files".into()));
+        vm.apply(Event::ModelsFailed { error: "no files".into(), files_missing: true });
         assert_eq!(vm.status(), AppStatus::ModelsMissing("no files".into()));
+        assert!(!vm.can_record());
+        vm.apply(Event::ModelsFailed { error: "bad onnx".into(), files_missing: false });
+        assert_eq!(vm.status(), AppStatus::ModelsFailed("bad onnx".into()));
         assert!(!vm.can_record());
 
         let mut vm = ready();

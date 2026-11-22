@@ -378,9 +378,9 @@ fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsS
         });
         out.push(change.unwrap_or(Command::ReloadModels));
     }
-    if let ModelState::Failed(e) = &vm.model {
+    if let ModelState::Failed { error, .. } = &vm.model {
         ui.add_space(theme.spacing.sm);
-        ui.label(RichText::new(e).size(theme.typography.caption).color(theme.palette.danger));
+        ui.label(RichText::new(error).size(theme.typography.caption).color(theme.palette.danger));
     }
 }
 

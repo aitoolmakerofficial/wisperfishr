@@ -55,7 +55,7 @@ impl Listener for SynthCueListener {
             Event::Copied if self.settings.as_ref().is_some_and(|s| s.on_copied) => {
                 self.play(TICK);
             }
-            Event::Error(_) | Event::ModelsFailed(_) | Event::DownloadFailed(_)
+            Event::Error(_) | Event::ModelsFailed { .. } | Event::DownloadFailed(_)
                 if self.settings.as_ref().is_some_and(|s| s.on_error) =>
             {
                 let now = Instant::now();

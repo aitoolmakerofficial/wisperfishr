@@ -297,7 +297,7 @@ impl Controller {
         });
         if let Err(e) = spawned {
             self.models = Models::Failed;
-            self.bus.publish(Event::ModelsFailed(e.to_string()));
+            self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
         }
     }
 
@@ -311,8 +311,8 @@ impl Controller {
             Ok(e) => e,
             Err(e) => {
                 self.models = Models::Failed;
-                self.bus.publish(Event::ModelsFailed(e.to_string()));
                 let jobs = self.settings.missing_downloads();
+                self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: !jobs.is_empty() });
                 if !jobs.is_empty() {
                     self.bus.publish(Event::DownloadOffer(jobs));
                 }
@@ -332,7 +332,7 @@ impl Controller {
             .and_then(|_| stages::spawn_recognizer(engines.stt, rec_rx, post_tx, self.bus.clone()));
         if let Err(e) = spawned {
             self.models = Models::Failed;
-            self.bus.publish(Event::ModelsFailed(e.to_string()));
+            self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
             return;
         }
         // Forward stage output into the controller inbox.
@@ -346,7 +346,7 @@ impl Controller {
         });
         if let Err(e) = forwarded {
             self.models = Models::Failed;
-            self.bus.publish(Event::ModelsFailed(e.to_string()));
+            self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
             return;
         }
 

@@ -26,7 +26,9 @@ pub enum Event {
     // Models
     ModelsLoading,
     ModelsReady { engine: String, load_secs: f32 },
-    ModelsFailed(String),
+    /// Loading failed. `files_missing`: model files are absent (a download can fix it),
+    /// otherwise the files exist but did not load.
+    ModelsFailed { error: String, files_missing: bool },
     /// Model files are missing; the UI asks the user before anything is downloaded.
     DownloadOffer(Vec<DownloadJob>),
     /// The user confirmed; the downloader listener starts.

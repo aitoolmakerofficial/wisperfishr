@@ -102,7 +102,10 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
         Event::ModelsReady { engine, load_secs } => {
             (Info, format!("models ready: {engine} in {load_secs:.1} s"))
         }
-        Event::ModelsFailed(e) => (Error, format!("models failed: {e}")),
+        Event::ModelsFailed { error, files_missing } => {
+            let what = if *files_missing { "model files missing" } else { "models failed to load" };
+            (Error, format!("{what}: {error}"))
+        }
         Event::DownloadOffer(jobs) => (Info, format!("download offered: {} file(s)", jobs.len())),
         Event::DownloadApproved(jobs) => (Info, format!("download approved: {} file(s)", jobs.len())),
         Event::DownloadProgress { .. } => return None,
