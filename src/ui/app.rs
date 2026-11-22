@@ -10,6 +10,7 @@ use crate::core::bus::CommandSender;
 use crate::core::events::{Command, Event};
 use crate::core::types::ThemeColors;
 
+use super::components::floating_widget::{self, WidgetWindow};
 use super::components::{action_bar, bottom_bar, download_dialog, header, settings_window, transcript};
 use super::i18n::Lang;
 use super::theme::{style, UiTheme};
@@ -25,6 +26,7 @@ pub struct RustyfishApp {
     theme_colors: ThemeColors,
     /// The window was checked against the monitor size (once, when the size is known).
     fitted: bool,
+    widget: WidgetWindow,
 }
 
 /// Window size that fits `monitor` (logical points) with a margin for the taskbar and the
@@ -42,7 +44,7 @@ impl RustyfishApp {
         let theme_colors = ThemeColors::default();
         let theme = UiTheme::new(&theme_colors);
         style::install(ctx, &theme);
-        Self { events, commands, vm: ViewModel::default(), theme, theme_colors, fitted: false }
+        Self { events, commands, vm: ViewModel::default(), theme, theme_colors, fitted: false, widget: WidgetWindow::default() }
     }
 
     /// At 150–200 % display scale the initial size may exceed the screen: shrink and recenter.
@@ -91,6 +93,17 @@ impl eframe::App for RustyfishApp {
         }
         self.sync_theme(ctx);
         self.fit_to_monitor(ctx);
+        // The widget lives inside the main window's pass: keep that pass running while the
+        // main window is minimized.
+        if self.vm.settings.as_ref().is_some_and(|s| s.ui.widget.enabled) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
+    }
+
+    /// Transparent, so the widget's rounded corners show the desktop; the main window is
+    /// fully covered by its panels.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -116,6 +129,7 @@ impl eframe::App for RustyfishApp {
 
         download_dialog::show(&ctx, vm, theme, s, &mut out);
         settings_window::show(&ctx, vm, theme, s, &mut out);
+        floating_widget::show(&ctx, vm, theme, s, &mut self.widget, &mut out);
 
         self.send_all(out);
         // Keep metrics, the timer and notices fresh.

@@ -28,6 +28,7 @@ pub fn section_text(section: SettingsSection, ss: &SettingsStrings) -> (Icon, &'
         SettingsSection::Audio => (Icon::Mic, ss.audio, ss.audio_desc),
         SettingsSection::Models => (Icon::Chip, ss.models, ss.models_desc),
         SettingsSection::Hotkeys => (Icon::Keyboard, ss.hotkeys, ss.hotkeys_desc),
+        SettingsSection::Widget => (Icon::Widget, ss.widget, ss.widget_desc),
         SettingsSection::Advanced => (Icon::Gear, ss.advanced, ss.advanced_desc),
     }
 }
@@ -110,6 +111,7 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
                         SettingsSection::Audio => audio(ui, vm, theme, ss, out),
                         SettingsSection::Models => models(ui, vm, theme, ss, out),
                         SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
+                        SettingsSection::Widget => widget(ui, vm, theme, ss, out),
                         SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
                     }
                 });
@@ -398,6 +400,16 @@ fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Settings
     }
     let color = if vm.hotkey_active { theme.palette.success } else { theme.palette.muted };
     ui.label(RichText::new(&vm.hotkey_status).size(theme.typography.caption).color(color));
+}
+
+fn widget(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    let mut on_top = st.ui.widget.always_on_top;
+    row(ui, theme, ss.always_on_top, ss.always_on_top_desc, |ui| {
+        if toggle::switch(ui, theme, &mut on_top, ss.always_on_top, true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.widget.always_on_top = on_top));
+        }
+    });
 }
 
 fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {

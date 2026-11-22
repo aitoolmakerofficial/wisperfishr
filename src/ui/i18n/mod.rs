@@ -80,6 +80,12 @@ pub struct Strings {
     pub record_start: &'static str,
     pub record_stop: &'static str,
     pub speech_language: &'static str,
+    pub widget_show: &'static str,
+    pub widget_hide: &'static str,
+    /// Second line of the widget button tooltip: double click brings the widget back.
+    pub widget_reset_hint: &'static str,
+    pub widget_title: &'static str,
+    pub widget_open_main: &'static str,
     /// Prefix of the active microphone in the status hint.
     pub microphone: &'static str,
 
@@ -205,6 +211,11 @@ pub struct SettingsStrings {
     pub threads: &'static str,
     pub threads_desc: &'static str,
     pub auto: &'static str,
+
+    pub widget: &'static str,
+    pub widget_desc: &'static str,
+    pub always_on_top: &'static str,
+    pub always_on_top_desc: &'static str,
 }
 
 impl Strings {

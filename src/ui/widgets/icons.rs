@@ -30,11 +30,13 @@ pub enum Icon {
     Star,
     /// Favorite on (filled).
     StarFilled,
+    /// The floating widget: a small pill window.
+    Widget,
 }
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 20] = [
+    pub const ALL: [Icon; 21] = [
         Icon::Logo,
         Icon::Mic,
         Icon::Stop,
@@ -55,6 +57,7 @@ impl Icon {
         Icon::Chip,
         Icon::Star,
         Icon::StarFilled,
+        Icon::Widget,
     ];
 }
 
@@ -186,6 +189,16 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
             .map(|&(x, half)| line(&[(x, 8.0 - half), (x, 8.0 + half)]))
             .collect(),
         Icon::Star => vec![closed(&star_points())],
+        Icon::Widget => vec![
+            Shape::rect_stroke(
+                Rect::from_min_max(g.p(1.5, 4.5), g.p(14.5, 11.5)),
+                g.r(3.5),
+                s,
+                eframe::egui::StrokeKind::Middle,
+            ),
+            dot(4.8, 8.0, 1.2),
+            line(&[(7.5, 8.0), (11.5, 8.0)]),
+        ],
         Icon::StarFilled => {
             // A star is concave: fill the inner pentagon and the five convex tips, then outline.
             let pts = star_points();

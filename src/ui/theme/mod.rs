@@ -125,4 +125,7 @@ pub struct Geometry {
     pub window_min_height: f32,
     /// Narrowest level meter when the action bar is tight.
     pub meter_min_width: f32,
+    /// Floating widget window.
+    pub widget_width: f32,
+    pub widget_height: f32,
 }

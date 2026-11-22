@@ -127,6 +127,22 @@ pub struct UiSettings {
     pub theme_file: PathBuf,
     /// Overrides read from `theme_file` at startup; not written back to the config.
     pub theme_colors: ThemeColors,
+    pub widget: WidgetSettings,
+}
+
+/// The floating widget: a small window with the record button and the audio level.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WidgetSettings {
+    pub enabled: bool,
+    pub always_on_top: bool,
+    /// Top-left corner on the desktop, logical points; `None` = next to the main window.
+    pub position: Option<[f32; 2]>,
+}
+
+impl Default for WidgetSettings {
+    fn default() -> Self {
+        Self { enabled: false, always_on_top: true, position: None }
+    }
 }
 
 /// Default name of the optional theme file next to the config.
@@ -295,6 +311,7 @@ impl Default for Settings {
                 language: "ru".into(),
                 theme_file: PathBuf::from(DEFAULT_THEME_FILE),
                 theme_colors: ThemeColors::default(),
+                widget: WidgetSettings::default(),
             },
             capture: CaptureSettings { provider: "cpal".into(), device: String::new(), favorite_device: String::new() },
             stt: SttSettings {

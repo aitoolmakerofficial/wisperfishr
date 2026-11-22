@@ -11,6 +11,11 @@ pub static STRINGS: Strings = Strings {
     record_stop: "Stop recording",
     speech_language: "Current speech language (metadata: the model detects the language itself)",
     microphone: "Microphone",
+    widget_show: "Show the widget",
+    widget_hide: "Hide the widget",
+    widget_reset_hint: "Double click brings the widget back to the window",
+    widget_title: "RustyFish widget",
+    widget_open_main: "Open RustyFish",
 
     status_models_loading: "Loading model…",
     status_models_missing: "Model files missing",
@@ -126,5 +131,10 @@ pub static STRINGS: Strings = Strings {
         threads: "Recognition threads",
         threads_desc: "Changing it reloads the model right away.",
         auto: "Auto",
+
+        widget: "Widget",
+        widget_desc: "A small window with the record button and the audio level. Toggled by the button next to the language.",
+        always_on_top: "Always on top",
+        always_on_top_desc: "The widget stays above other windows.",
     },
 };

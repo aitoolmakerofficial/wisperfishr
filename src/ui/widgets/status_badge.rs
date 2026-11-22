@@ -75,7 +75,8 @@ fn marker(ui: &mut egui::Ui, theme: &UiTheme, tone: Tone) {
     paint_marker(ui, theme, tone, rect);
 }
 
-fn paint_marker(ui: &egui::Ui, theme: &UiTheme, tone: Tone, rect: egui::Rect) {
+/// The tone marker alone in `rect` (also used by the floating widget).
+pub fn paint_marker(ui: &egui::Ui, theme: &UiTheme, tone: Tone, rect: egui::Rect) {
     let (color, _) = colors(tone, &theme.palette);
     let g = &theme.geometry;
     let c = rect.center();

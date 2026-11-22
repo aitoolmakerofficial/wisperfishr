@@ -9,10 +9,11 @@ use crate::ui::i18n::{quick_languages, Strings};
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::ViewModel;
 use crate::ui::widgets::button::{Button, Kind, Size};
+use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::Icon;
 use crate::ui::widgets::{level_meter, select};
 
-pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
+pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
     ui.horizontal(|ui| {
         let start = Button::new(Kind::Primary, s.record_start).icon(Icon::Mic).size(Size::Primary);
         let stop = Button::new(Kind::Danger, s.record_stop).icon(Icon::Stop).size(Size::Primary);
@@ -52,6 +53,20 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
                 .changed()
             {
                 out.extend(vm.change_settings(|st| st.expected_language = lang));
+            }
+
+            // Widget on/off; a double click also brings the widget back to this window.
+            let on = settings.ui.widget.enabled;
+            let label = format!("{}
+{}", if on { s.widget_hide } else { s.widget_show }, s.widget_reset_hint);
+            let kind = if on { Kind::Secondary } else { Kind::Ghost };
+            let r = IconButton::new(Icon::Widget, label).kind(kind).show(ui, theme);
+            if r.double_clicked() {
+                // The first click of the pair already toggled; end up shown and sent home.
+                out.extend(vm.change_settings(|st| st.ui.widget.enabled = true));
+                vm.widget_reset = true;
+            } else if r.clicked() {
+                out.extend(vm.change_settings(|st| st.ui.widget.enabled = !on));
             }
         });
     });

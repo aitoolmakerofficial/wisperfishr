@@ -68,16 +68,18 @@ pub enum SettingsSection {
     Audio,
     Models,
     Hotkeys,
+    Widget,
     Advanced,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 6] = [
+    pub const ALL: [SettingsSection; 7] = [
         Self::General,
         Self::Language,
         Self::Audio,
         Self::Models,
         Self::Hotkeys,
+        Self::Widget,
         Self::Advanced,
     ];
 }
@@ -110,6 +112,8 @@ pub struct ViewModel {
     pub edits: Edits,
     /// Open settings window and its section.
     pub settings_window: Option<SettingsSection>,
+    /// The widget button was double-clicked: bring the widget back to the main window.
+    pub widget_reset: bool,
 
     pub metrics: MetricsSnapshot,
     last_error: Option<String>,
@@ -140,6 +144,7 @@ impl Default for ViewModel {
             hotkey_status: String::new(),
             edits: Edits::default(),
             settings_window: None,
+            widget_reset: false,
             metrics: MetricsSnapshot::default(),
             last_error: None,
             notice: None,

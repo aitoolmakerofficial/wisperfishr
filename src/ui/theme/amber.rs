@@ -58,6 +58,8 @@ pub fn theme() -> UiTheme {
             window_min_width: 720.0,
             window_min_height: 520.0,
             meter_min_width: 120.0,
+            widget_width: 300.0,
+            widget_height: 56.0,
         },
     }
 }

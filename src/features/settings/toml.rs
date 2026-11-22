@@ -12,7 +12,7 @@ use crate::core::error::CoreError;
 use crate::core::types::{
     CaptureSettings, ClipboardSettings, DownloadSource, HotkeySettings, LoggingSettings,
     ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
-    UiSettings, VadSettings, DEFAULT_THEME_FILE,
+    UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
 };
 
 const VERSION: u32 = 2;
@@ -135,6 +135,19 @@ struct UiV2 {
     clear_on_start: bool,
     language: String,
     theme_file: PathBuf,
+    /// `[ui.widget]`; a table, so it stays after the plain values.
+    widget: WidgetV2,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct WidgetV2 {
+    enabled: bool,
+    always_on_top: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    x: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    y: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -236,6 +249,12 @@ impl From<&Settings> for FileV2 {
                 clear_on_start: s.ui.clear_on_start,
                 language: s.ui.language.clone(),
                 theme_file: s.ui.theme_file.clone(),
+                widget: WidgetV2 {
+                    enabled: s.ui.widget.enabled,
+                    always_on_top: s.ui.widget.always_on_top,
+                    x: s.ui.widget.position.map(|p| p[0]),
+                    y: s.ui.widget.position.map(|p| p[1]),
+                },
             },
             features: FeaturesV2 {
                 capture: CaptureV2 {
@@ -292,6 +311,11 @@ impl From<FileV2> for Settings {
                 language: f.ui.language,
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
+                widget: WidgetSettings {
+                    enabled: f.ui.widget.enabled,
+                    always_on_top: f.ui.widget.always_on_top,
+                    position: f.ui.widget.x.zip(f.ui.widget.y).map(|(x, y)| [x, y]),
+                },
             },
             capture: CaptureSettings {
                 provider: x.capture.provider,
@@ -350,6 +374,7 @@ macro_rules! default_from_settings {
 default_from_settings! {
     FileV2 => |f| f;
     UiV2 => |f| f.ui;
+    WidgetV2 => |f| f.ui.widget;
     FeaturesV2 => |f| f.features;
     CaptureV2 => |f| f.features.capture;
     SttV2 => |f| f.features.stt;
@@ -489,6 +514,7 @@ min_silence_duration = 1.0
         s.sound_cues.volume = 0.7;
         s.selected_languages = vec!["de".into(), "uk".into()];
         s.capture.favorite_device = "Микрофон (USB Audio)".into();
+        s.ui.widget = WidgetSettings { enabled: true, always_on_top: false, position: Some([120.0, -40.5]) };
         let text = to_toml(&s).unwrap();
         assert!(text.contains("[features.stt]"));
         assert!(text.contains("selected_languages"));
@@ -515,6 +541,7 @@ min_silence_duration = 1.0
         assert_eq!(s.vad, Settings::default().vad);
         assert_eq!(s.selected_languages, Settings::default().selected_languages);
         assert_eq!(s.capture.favorite_device, "");
+        assert_eq!(s.ui.widget, WidgetSettings::default());
     }
 
     #[test]

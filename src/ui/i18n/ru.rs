@@ -11,6 +11,11 @@ pub static STRINGS: Strings = Strings {
     record_stop: "Остановить запись",
     speech_language: "Текущий язык речи (метаданные: модель определяет язык сама)",
     microphone: "Микрофон",
+    widget_show: "Показать виджет",
+    widget_hide: "Скрыть виджет",
+    widget_reset_hint: "Двойной клик — вернуть виджет к окну",
+    widget_title: "RustyFish — виджет",
+    widget_open_main: "Открыть RustyFish",
 
     status_models_loading: "Загрузка модели…",
     status_models_missing: "Нет файлов модели",
@@ -126,5 +131,10 @@ pub static STRINGS: Strings = Strings {
         threads: "Потоки распознавания",
         threads_desc: "Изменение сразу перезагружает модель.",
         auto: "Авто",
+
+        widget: "Виджет",
+        widget_desc: "Маленькое окно с кнопкой записи и уровнем звука. Включается кнопкой рядом с языком.",
+        always_on_top: "Поверх всех окон",
+        always_on_top_desc: "Виджет остаётся над другими окнами.",
     },
 };

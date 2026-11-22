@@ -59,6 +59,14 @@ pub fn show(
         egui::pos2(rect.left() + s.md, rect.top() + s.md),
         egui::pos2(timer_pos.x - s.md, rect.bottom() - s.md),
     );
+    paint_bars(painter, theme, area, levels, active);
+    painter.galley(timer_pos, timer, p.text);
+    response
+}
+
+/// Level bars alone in `area` (also used by the floating widget); accent while `active`.
+pub fn paint_bars(painter: &egui::Painter, theme: &UiTheme, area: egui::Rect, levels: &[f32], active: bool) {
+    let (s, g, p) = (&theme.spacing, &theme.geometry, &theme.palette);
     let bars = (area.width() / s.xs).floor().max(0.0) as usize;
     let color = if active { p.accent } else { p.faint };
     for (i, level) in bar_levels(levels, bars).into_iter().enumerate() {
@@ -67,8 +75,6 @@ pub fn show(
         let bar = egui::Rect::from_center_size(egui::pos2(x, area.center().y), egui::vec2(g.meter_bar, h));
         painter.rect_filled(bar, corner(g.meter_bar / 2.0), color);
     }
-    painter.galley(timer_pos, timer, p.text);
-    response
 }
 
 #[cfg(test)]
