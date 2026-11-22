@@ -1,11 +1,21 @@
-//! `config.toml` persistence. The file format is a DTO; the app works with `core::Settings`.
+//! `config.toml` persistence (Art. 7). The file format is a DTO; the app works with
+//! `core::Settings`.
+//!
+//! v2 (current): `[ui]` and one `[features.<feature>]` section per feature.
+//! v1 (MVP, flat): read once, backed up to `config.toml.bak`, rewritten as v2.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::core::error::CoreError;
-use crate::core::types::{DownloadSource, Settings};
+use crate::core::types::{
+    CaptureSettings, ClipboardSettings, DownloadSource, HotkeySettings, LoggingSettings,
+    ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, UiSettings,
+    VadSettings,
+};
+
+const VERSION: u32 = 2;
 
 pub struct TomlProvider {
     path: PathBuf,
@@ -16,13 +26,18 @@ impl TomlProvider {
         Self { path }
     }
 
-    /// Missing file = defaults.
+    /// Missing file = defaults. A v1 file is migrated to v2 (original kept as `.bak`).
     pub fn load(&self) -> Result<Settings, CoreError> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => from_toml(&text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-            Err(e) => Err(e.into()),
+        let text = match std::fs::read_to_string(&self.path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
+            Err(e) => return Err(e.into()),
+        };
+        let (settings, format) = parse(&text)?;
+        if format == Format::V1 {
+            migrate(&self.path, &text, &settings)?;
         }
+        Ok(settings)
     }
 
     pub fn save(&self, s: &Settings) -> Result<(), CoreError> {
@@ -34,20 +49,280 @@ impl TomlProvider {
     }
 }
 
-pub fn from_toml(text: &str) -> Result<Settings, CoreError> {
-    let dto: FileV1 = ::toml::from_str(text).map_err(|e| CoreError::Config(e.to_string()))?;
-    Ok(dto.into())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    V1,
+    V2,
+}
+
+fn config_err(e: impl std::fmt::Display) -> CoreError {
+    CoreError::Config(e.to_string())
+}
+
+fn parse(text: &str) -> Result<(Settings, Format), CoreError> {
+    let table: ::toml::Table = ::toml::from_str(text).map_err(config_err)?;
+    let is_v2 = table.contains_key("features") || table.contains_key("version");
+    if is_v2 {
+        let f: FileV2 = ::toml::from_str(text).map_err(config_err)?;
+        if f.version > VERSION {
+            return Err(CoreError::Config(format!(
+                "config version {} is newer than supported ({VERSION})",
+                f.version
+            )));
+        }
+        Ok((f.into(), Format::V2))
+    } else {
+        let f: FileV1 = ::toml::from_str(text).map_err(config_err)?;
+        Ok((f.into(), Format::V1))
+    }
+}
+
+fn migrate(path: &Path, original: &str, s: &Settings) -> Result<(), CoreError> {
+    let mut bak = path.as_os_str().to_owned();
+    bak.push(".bak");
+    std::fs::write(PathBuf::from(bak), original)?;
+    std::fs::write(path, to_toml(s)?)?;
+    log::info!("config migrated from v1 to v2 (backup: config.toml.bak)");
+    Ok(())
+}
+
+#[cfg(test)]
+fn from_toml(text: &str) -> Result<Settings, CoreError> {
+    parse(text).map(|(s, _)| s)
 }
 
 pub fn to_toml(s: &Settings) -> Result<String, CoreError> {
-    ::toml::to_string_pretty(&FileV1::from(s)).map_err(|e| CoreError::Config(e.to_string()))
+    ::toml::to_string_pretty(&FileV2::from(s)).map_err(config_err)
 }
 
 // ---------------------------------------------------------------------------
-// File format v1 (flat, as written by the MVP).
+// v2
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct FileV2 {
+    version: u32,
+    expected_language: String,
+    ui: UiV2,
+    features: FeaturesV2,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct UiV2 {
+    clear_on_start: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct FeaturesV2 {
+    capture: CaptureV2,
+    stt: SttV2,
+    vad: VadV2,
+    postprocess: PostProcessV2,
+    clipboard: ClipboardV2,
+    hotkey: HotkeyV2,
+    sound_cues: SoundCuesV2,
+    logging: LoggingV2,
+    models: ModelsV2,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct CaptureV2 {
+    provider: String,
+    device: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct SttV2 {
+    provider: String,
+    model_dir: PathBuf,
+    num_threads: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct VadV2 {
+    provider: String,
+    model: PathBuf,
+    threshold: f32,
+    min_silence_duration: f32,
+    min_speech_duration: f32,
+    max_speech_duration: f32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct PostProcessV2 {
+    chain: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct ClipboardV2 {
+    auto_copy: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct HotkeyV2 {
+    binding: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct SoundCuesV2 {
+    enabled: bool,
+    provider: String,
+    on_copied: bool,
+    on_error: bool,
+    volume: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct LoggingV2 {
+    path: PathBuf,
+    level: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct ModelsV2 {
+    vad_url: String,
+    stt_files: Vec<SourceV2>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SourceV2 {
+    name: String,
+    url: String,
+}
+
+impl From<&Settings> for FileV2 {
+    fn from(s: &Settings) -> Self {
+        Self {
+            version: VERSION,
+            expected_language: s.expected_language.clone(),
+            ui: UiV2 { clear_on_start: s.ui.clear_on_start },
+            features: FeaturesV2 {
+                capture: CaptureV2 { provider: s.capture.provider.clone(), device: s.capture.device.clone() },
+                stt: SttV2 {
+                    provider: s.stt.provider.clone(),
+                    model_dir: s.stt.model_dir.clone(),
+                    num_threads: s.stt.num_threads,
+                },
+                vad: VadV2 {
+                    provider: s.vad.provider.clone(),
+                    model: s.vad.model.clone(),
+                    threshold: s.vad.threshold,
+                    min_silence_duration: s.vad.min_silence_duration,
+                    min_speech_duration: s.vad.min_speech_duration,
+                    max_speech_duration: s.vad.max_speech_duration,
+                },
+                postprocess: PostProcessV2 { chain: s.postprocess.chain.clone() },
+                clipboard: ClipboardV2 { auto_copy: s.clipboard.auto_copy },
+                hotkey: HotkeyV2 { binding: s.hotkey.binding.clone() },
+                sound_cues: SoundCuesV2 {
+                    enabled: s.sound_cues.enabled,
+                    provider: s.sound_cues.provider.clone(),
+                    on_copied: s.sound_cues.on_copied,
+                    on_error: s.sound_cues.on_error,
+                    volume: s.sound_cues.volume,
+                },
+                logging: LoggingV2 { path: s.logging.path.clone(), level: s.logging.level.clone() },
+                models: ModelsV2 {
+                    vad_url: s.models.vad_url.clone(),
+                    stt_files: s
+                        .models
+                        .stt_files
+                        .iter()
+                        .map(|f| SourceV2 { name: f.name.clone(), url: f.url.clone() })
+                        .collect(),
+                },
+            },
+        }
+    }
+}
+
+impl From<FileV2> for Settings {
+    fn from(f: FileV2) -> Self {
+        let x = f.features;
+        Settings {
+            expected_language: f.expected_language,
+            ui: UiSettings { clear_on_start: f.ui.clear_on_start },
+            capture: CaptureSettings { provider: x.capture.provider, device: x.capture.device },
+            stt: SttSettings {
+                provider: x.stt.provider,
+                model_dir: x.stt.model_dir,
+                num_threads: x.stt.num_threads,
+            },
+            vad: VadSettings {
+                provider: x.vad.provider,
+                model: x.vad.model,
+                threshold: x.vad.threshold,
+                min_silence_duration: x.vad.min_silence_duration,
+                min_speech_duration: x.vad.min_speech_duration,
+                max_speech_duration: x.vad.max_speech_duration,
+            },
+            postprocess: PostProcessSettings { chain: x.postprocess.chain },
+            clipboard: ClipboardSettings { auto_copy: x.clipboard.auto_copy },
+            hotkey: HotkeySettings { binding: x.hotkey.binding },
+            models: ModelsSettings {
+                stt_files: x
+                    .models
+                    .stt_files
+                    .into_iter()
+                    .map(|s| DownloadSource { name: s.name, url: s.url })
+                    .collect(),
+                vad_url: x.models.vad_url,
+            },
+            sound_cues: SoundCuesSettings {
+                enabled: x.sound_cues.enabled,
+                provider: x.sound_cues.provider,
+                on_copied: x.sound_cues.on_copied,
+                on_error: x.sound_cues.on_error,
+                volume: x.sound_cues.volume,
+            },
+            logging: LoggingSettings { path: x.logging.path, level: x.logging.level },
+        }
+    }
+}
+
+/// Every v2 section defaults to the matching part of `Settings::default()`.
+macro_rules! default_from_settings {
+    ($($ty:ty => |$f:ident| $e:expr;)*) => {$(
+        impl Default for $ty {
+            fn default() -> Self {
+                let $f = FileV2::from(&Settings::default());
+                $e
+            }
+        }
+    )*};
+}
+
+default_from_settings! {
+    FileV2 => |f| f;
+    UiV2 => |f| f.ui;
+    FeaturesV2 => |f| f.features;
+    CaptureV2 => |f| f.features.capture;
+    SttV2 => |f| f.features.stt;
+    VadV2 => |f| f.features.vad;
+    ClipboardV2 => |f| f.features.clipboard;
+    HotkeyV2 => |f| f.features.hotkey;
+    SoundCuesV2 => |f| f.features.sound_cues;
+    LoggingV2 => |f| f.features.logging;
+    ModelsV2 => |f| f.features.models;
+}
+
+// ---------------------------------------------------------------------------
+// v1 (flat, as written by the MVP). Read-only: used for migration.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 struct FileV1 {
     model_dir: PathBuf,
@@ -62,7 +337,7 @@ struct FileV1 {
     download: DownloadV1,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 struct VadV1 {
     threshold: f32,
@@ -71,63 +346,49 @@ struct VadV1 {
     max_speech_duration: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 struct DownloadV1 {
-    model_files: Vec<FileSourceV1>,
+    model_files: Vec<SourceV2>,
     vad_url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct FileSourceV1 {
-    name: String,
-    url: String,
 }
 
 impl Default for FileV1 {
     fn default() -> Self {
-        (&Settings::default()).into()
+        let s = Settings::default();
+        Self {
+            model_dir: s.stt.model_dir,
+            vad_model: s.vad.model,
+            expected_language: s.expected_language,
+            num_threads: s.stt.num_threads,
+            input_device: s.capture.device,
+            auto_copy: s.clipboard.auto_copy,
+            clear_on_start: s.ui.clear_on_start,
+            hotkey: s.hotkey.binding,
+            vad: VadV1::default(),
+            download: DownloadV1::default(),
+        }
     }
 }
 
 impl Default for VadV1 {
     fn default() -> Self {
-        FileV1::default().vad
+        let v = Settings::default().vad;
+        Self {
+            threshold: v.threshold,
+            min_silence_duration: v.min_silence_duration,
+            min_speech_duration: v.min_speech_duration,
+            max_speech_duration: v.max_speech_duration,
+        }
     }
 }
 
 impl Default for DownloadV1 {
     fn default() -> Self {
-        FileV1::default().download
-    }
-}
-
-impl From<&Settings> for FileV1 {
-    fn from(s: &Settings) -> Self {
+        let m = Settings::default().models;
         Self {
-            model_dir: s.stt.model_dir.clone(),
-            vad_model: s.vad.model.clone(),
-            expected_language: s.expected_language.clone(),
-            num_threads: s.stt.num_threads,
-            input_device: s.capture.device.clone(),
-            auto_copy: s.clipboard.auto_copy,
-            clear_on_start: s.ui.clear_on_start,
-            hotkey: s.hotkey.binding.clone(),
-            vad: VadV1 {
-                threshold: s.vad.threshold,
-                min_silence_duration: s.vad.min_silence_duration,
-                min_speech_duration: s.vad.min_speech_duration,
-                max_speech_duration: s.vad.max_speech_duration,
-            },
-            download: DownloadV1 {
-                model_files: s
-                    .models
-                    .stt_files
-                    .iter()
-                    .map(|f| FileSourceV1 { name: f.name.clone(), url: f.url.clone() })
-                    .collect(),
-                vad_url: s.models.vad_url.clone(),
-            },
+            model_files: m.stt_files.into_iter().map(|f| SourceV2 { name: f.name, url: f.url }).collect(),
+            vad_url: m.vad_url,
         }
     }
 }
@@ -162,24 +423,72 @@ impl From<FileV1> for Settings {
 mod tests {
     use super::*;
 
+    const V1: &str = r#"
+model_dir = 'Q:\models\parakeet'
+vad_model = 'Q:\models\silero_vad.onnx'
+expected_language = "ru"
+num_threads = 4
+input_device = "Mic"
+auto_copy = true
+clear_on_start = false
+hotkey = "F9"
+
+[vad]
+min_silence_duration = 1.0
+"#;
+
     #[test]
-    fn roundtrip() {
+    fn v2_roundtrip() {
         let mut s = Settings::default();
         s.expected_language = "sk".into();
         s.stt.num_threads = 3;
         s.hotkey.binding = "F9".into();
-        assert_eq!(from_toml(&to_toml(&s).unwrap()).unwrap(), s);
+        s.sound_cues.volume = 0.7;
+        let text = to_toml(&s).unwrap();
+        assert!(text.contains("[features.stt]"));
+        assert_eq!(parse(&text).unwrap(), (s, Format::V2));
     }
 
     #[test]
-    fn partial_file_uses_defaults() {
-        let s = from_toml("expected_language = \"de\"\n").unwrap();
-        assert_eq!(s.expected_language, "de");
+    fn v1_is_read_and_detected() {
+        let (s, format) = parse(V1).unwrap();
+        assert_eq!(format, Format::V1);
+        assert_eq!(s.expected_language, "ru");
+        assert_eq!(s.stt.num_threads, 4);
+        assert_eq!(s.capture.device, "Mic");
+        assert!(s.clipboard.auto_copy && !s.ui.clear_on_start);
+        assert_eq!(s.hotkey.binding, "F9");
+        assert_eq!(s.vad.min_silence_duration, 1.0);
+        assert_eq!(s.vad.threshold, Settings::default().vad.threshold);
+    }
+
+    #[test]
+    fn partial_v2_uses_defaults() {
+        let s = from_toml("version = 2\n[features.clipboard]\nauto_copy = true\n").unwrap();
+        assert!(s.clipboard.auto_copy);
         assert_eq!(s.vad, Settings::default().vad);
     }
 
     #[test]
-    fn invalid_toml_is_error() {
+    fn invalid_and_future_versions_are_errors() {
         assert!(from_toml("num_threads = \"x\"").is_err());
+        assert!(from_toml("version = 99\n").is_err());
+    }
+
+    #[test]
+    fn load_migrates_v1_with_backup() {
+        let dir = std::env::temp_dir().join(format!("rustyfish-cfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, V1).unwrap();
+
+        let s = TomlProvider::new(path.clone()).load().unwrap();
+        assert_eq!(s.hotkey.binding, "F9");
+        assert_eq!(std::fs::read_to_string(dir.join("config.toml.bak")).unwrap(), V1);
+        let rewritten = std::fs::read_to_string(&path).unwrap();
+        assert!(rewritten.contains("version = 2"));
+        assert_eq!(from_toml(&rewritten).unwrap(), s);
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

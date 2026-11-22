@@ -3,20 +3,36 @@
 CPU-only offline speech-to-text desktop app. Parakeet TDT 0.6B v3 (int8) via sherpa-onnx,
 Silero VAD for segmenting unlimited-length speech, egui UI.
 
-## How it works
+Architecture rules: `features/architecture-refactoring/README.md` in the spec repository
+(the "constitution"). Short version below.
 
-Microphone (cpal) → mono → resample to 16 kHz → Silero VAD cuts speech at pauses
-(max 20 s per segment) → each segment is transcribed in a background thread →
-text is appended to the window as you speak. Stop flushes the tail.
+## Architecture
+
+```text
+src/
+├── main.rs        composition root: creates providers, wires bus, listeners, controller, UI
+├── core/          interfaces.rs (ALL interfaces), events.rs, bus.rs, types.rs, error.rs
+├── pipelines/
+│   └── dictation/ DictationController (single entry for commands), session, stage threads
+├── features/      providers only: capture/cpal, preprocess/sherpa_resampler, vad/silero,
+│                  stt/parakeet, clipboard, sound_cues, logging, hotkey, metrics, models, settings
+└── ui/            view_model.rs (state from events) + components/
+```
+
+- Window, hotkey (and later a widget) send `Command`s to `DictationController`.
+- Pipeline: microphone → mono + 16 kHz → Silero VAD (cuts at pauses) → Parakeet → post-processing
+  chain → `Event::PhraseReady`. Each heavy stage runs on its own thread.
+- Reactions are bus listeners: auto-copy (once, after Stop), sound cues, file log, settings saver,
+  hotkey binder, model downloader.
+- Switching a provider is one line in `config.toml` (`provider = "..."`).
 
 ## Build (no network during build)
 
 `sherpa-onnx-sys` normally downloads prebuilt native libraries in its build script.
-To keep the build offline, put the static libs (`sherpa-onnx-v2.0.2-win-x64-static-MT-Release-lib`)
-locally once and point the build at them:
+Point the build at a local copy instead:
 
 ```powershell
-$env:SHERPA_ONNX_LIB_DIR = "<dir with the .lib files>"
+$env:SHERPA_ONNX_LIB_DIR = "<dir with the sherpa-onnx .lib files>"
 cargo build --release
 ```
 
@@ -34,5 +50,14 @@ only after you press **Download**. No other network access.
 
 ## Tests
 
-`cargo test` covers code only (config, downmix, RTF, CPU normalization).
-Recognition quality is not tested.
+`cargo test` covers code only: bus, pipeline on fake providers, view model, config v1→v2
+migration, clipboard rules, log privacy. Recognition quality is not tested.
+
+End-to-end with real models (ignored by default):
+
+```powershell
+$env:RUSTYFISH_E2E_MODEL_DIR = "<parakeet dir>"
+$env:RUSTYFISH_E2E_VAD = "<silero_vad.onnx>"
+$env:RUSTYFISH_E2E_WAV = "<parakeet dir>\test_wavs\en.wav"
+cargo test -- --ignored e2e --nocapture
+```

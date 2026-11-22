@@ -1,33 +1,64 @@
-# Copy to config.toml (next to where you run rustyfish) or pass --config <path>.
+# rustyfish config, format v2. Copy to config.toml or pass --config <path>.
+# An old flat (v1) config.toml is migrated automatically; the original is kept as config.toml.bak.
+version = 2
+expected_language = "en"     # metadata only for Parakeet (it detects the language itself)
 
+[ui]
+clear_on_start = true
+
+[features.capture]
+provider = "cpal"
+device = ""                  # empty = system default
+
+[features.stt]
+provider = "parakeet"
 model_dir = 'C:\models\stt\parakeet\parakeet-tdt-0.6b-v3\sherpa-onnx-int8'
-vad_model = 'C:\models\vad\silero\silero-vad\onnx\silero_vad.onnx'
-expected_language = "en"
-num_threads = 0          # 0 = logical cores / 2
-input_device = ""        # empty = system default
+num_threads = 0              # 0 = logical cores / 2
 
-[vad]
+[features.vad]
+provider = "silero"
+model = 'C:\models\vad\silero\silero-vad\onnx\silero_vad.onnx'
 threshold = 0.5
-min_silence_duration = 0.5
+min_silence_duration = 0.5   # pause (s) that ends a phrase
 min_speech_duration = 0.25
-max_speech_duration = 20.0
+max_speech_duration = 20.0   # hard cap per phrase (s)
+
+[features.postprocess]
+chain = []                   # none available yet; later e.g. ["numbers", "llm"]
+
+[features.clipboard]
+auto_copy = true             # copy the whole transcript once after Stop
+
+[features.hotkey]
+binding = "Ctrl+Alt+Space"   # global start/stop; empty = off
+
+[features.sound_cues]
+enabled = true
+provider = "synth"
+on_copied = true             # tick after auto-copy / Copy
+on_error = true              # double low tone
+volume = 0.3
+
+[features.logging]
+path = "rustyfish.log"       # technical log; never contains transcript text or audio
+level = "info"               # error | warn | info | debug
 
 # Used only by the first-launch download, after confirmation in the window.
-[download]
+[features.models]
 vad_url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 
-[[download.model_files]]
+[[features.models.stt_files]]
 name = "encoder.int8.onnx"
 url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/encoder.int8.onnx"
 
-[[download.model_files]]
+[[features.models.stt_files]]
 name = "decoder.int8.onnx"
 url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/decoder.int8.onnx"
 
-[[download.model_files]]
+[[features.models.stt_files]]
 name = "joiner.int8.onnx"
 url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/joiner.int8.onnx"
 
-[[download.model_files]]
+[[features.models.stt_files]]
 name = "tokens.txt"
 url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/tokens.txt"
