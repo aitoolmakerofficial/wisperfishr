@@ -10,11 +10,10 @@ use crate::core::bus::CommandSender;
 use crate::core::events::{Command, Event};
 use crate::core::types::ThemeColors;
 
-use super::components::{action_bar, bottom_bar, download_dialog, header, settings_panel, transcript};
+use super::components::{action_bar, bottom_bar, download_dialog, header, settings_window, transcript};
 use super::i18n::Lang;
 use super::theme::{style, UiTheme};
 use super::view_model::ViewModel;
-use super::widgets::button::{Button, Kind};
 use super::widgets::frame;
 
 pub struct RustyfishApp {
@@ -84,21 +83,7 @@ impl eframe::App for RustyfishApp {
         });
 
         download_dialog::show(&ctx, vm, theme, s, &mut out);
-        if vm.settings_window.is_some() {
-            // Transitional form until the sectioned settings window (amber step 5).
-            let modal = egui::Modal::new(egui::Id::unique("settings")).frame(frame::card(theme)).show(&ctx, |ui| {
-                frame::section_header(ui, theme, s.settings, |ui| {
-                    if Button::new(Kind::Primary, "OK").show(ui, theme).clicked() {
-                        vm.settings_window = None;
-                    }
-                });
-                ui.add_space(theme.spacing.sm);
-                settings_panel::show(ui, vm, theme, &mut out);
-            });
-            if modal.should_close() {
-                vm.settings_window = None;
-            }
-        }
+        settings_window::show(&ctx, vm, theme, s, &mut out);
 
         self.send_all(out);
         // Keep metrics, the timer and notices fresh.

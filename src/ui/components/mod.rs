@@ -6,5 +6,5 @@ pub mod action_bar;
 pub mod bottom_bar;
 pub mod download_dialog;
 pub mod header;
-pub mod settings_panel;
+pub mod settings_window;
 pub mod transcript;

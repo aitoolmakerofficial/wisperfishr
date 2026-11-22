@@ -7,10 +7,6 @@ use std::f32::consts::{PI, TAU};
 use eframe::egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "header and settings icons are first used in amber plan steps 4-5")
-)]
 pub enum Icon {
     Logo,
     Mic,

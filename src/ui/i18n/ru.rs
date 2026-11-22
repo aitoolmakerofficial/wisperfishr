@@ -109,7 +109,7 @@ pub static STRINGS: Strings = Strings {
         log_level: "Уровень лога",
         log_level_desc: "Технический лог без текста и звука.",
         threads: "Потоки распознавания",
-        threads_desc: "Применяется при следующей загрузке модели.",
+        threads_desc: "Изменение сразу перезагружает модель.",
         auto: "Авто",
     },
 };

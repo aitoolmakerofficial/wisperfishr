@@ -1,0 +1,351 @@
+//! Settings window (decision Q2): a modal over the main screen with a header, sections on the
+//! left, the selected section in a scroll area on the right and a footer. Every change is a
+//! `Command::ApplySettings` (saved by the existing `SettingsSaver`); nothing is kept locally
+//! except the text fields of the view model (`Edits`).
+
+use std::path::PathBuf;
+
+use eframe::egui::{self, RichText};
+
+use crate::core::events::Command;
+use crate::ui::i18n::{SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
+use crate::ui::theme::UiTheme;
+use crate::ui::view_model::{DownloadState, ModelState, SettingsSection, ViewModel};
+use crate::ui::widgets::button::{Button, Kind};
+use crate::ui::widgets::icon_button::IconButton;
+use crate::ui::widgets::icons::{self, Icon};
+use crate::ui::widgets::{frame, nav_item, select, text_input, toggle};
+
+/// Log levels accepted by `[logging] level`.
+const LOG_LEVELS: &[&str] = &["error", "warn", "info", "debug"];
+
+/// Sidebar icon, title and description of a section.
+pub fn section_text(section: SettingsSection, ss: &SettingsStrings) -> (Icon, &'static str, &'static str) {
+    match section {
+        SettingsSection::General => (Icon::Sliders, ss.general, ss.general_desc),
+        SettingsSection::Language => (Icon::Language, ss.language, ss.language_desc),
+        SettingsSection::Audio => (Icon::Mic, ss.audio, ss.audio_desc),
+        SettingsSection::Models => (Icon::Chip, ss.models, ss.models_desc),
+        SettingsSection::Hotkeys => (Icon::Keyboard, ss.hotkeys, ss.hotkeys_desc),
+        SettingsSection::Advanced => (Icon::Gear, ss.advanced, ss.advanced_desc),
+    }
+}
+
+/// Recognition thread choices: 0 (auto) and 1..=`cores`.
+pub fn thread_options(cores: usize, auto: &str) -> Vec<(u32, String)> {
+    let cores = u32::try_from(cores.max(1)).unwrap_or(u32::MAX);
+    std::iter::once((0, auto.to_owned())).chain((1..=cores).map(|n| (n, n.to_string()))).collect()
+}
+
+/// Label of `value` among `options`, or the raw value when it is not listed.
+fn shown<T: PartialEq + ToString>(options: &[(T, String)], value: &T) -> String {
+    options.iter().find(|(v, _)| v == value).map_or_else(|| value.to_string(), |(_, l)| l.clone())
+}
+
+fn coded(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    list.iter().map(|(c, n)| ((*c).to_owned(), (*n).to_owned())).collect()
+}
+
+pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
+    let Some(section) = vm.settings_window else {
+        return;
+    };
+    let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
+    let ss = &s.settings_window;
+    // Shrink to fit small windows; the card adds its own margin around the content.
+    let screen = ctx.content_rect().size();
+    let room = |v: f32| (v - 2.0 * (sp.xl + sp.lg)).max(0.0);
+    let size = egui::vec2(g.settings_width.min(room(screen.x)), g.settings_height.min(room(screen.y)));
+
+    let mut close = false;
+    let modal = egui::Modal::new(egui::Id::unique("settings_window")).frame(frame::card(theme)).show(ctx, |ui| {
+        ui.set_min_size(size);
+        ui.set_max_size(size);
+
+        // Header: title and subtitle, close button.
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.label(RichText::new(s.settings).size(t.heading).color(p.text));
+                ui.label(RichText::new(ss.subtitle).size(t.caption).color(p.muted));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if IconButton::new(Icon::Close, ss.close).show(ui, theme).clicked() {
+                    close = true;
+                }
+            });
+        });
+        ui.separator();
+
+        let footer = g.control_default + sp.sm * 2.0;
+        let body = (ui.available_height() - footer).max(0.0);
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(g.sidebar_width, body), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(egui::vec2(g.sidebar_width, body));
+                ui.label(RichText::new(ss.sections_caption).size(t.caption).color(p.faint));
+                ui.add_space(sp.xs);
+                for sec in SettingsSection::ALL {
+                    let (icon, title, _) = section_text(sec, ss);
+                    if nav_item::show(ui, theme, icon, title, sec == section).clicked() {
+                        vm.settings_window = Some(sec);
+                    }
+                }
+            });
+            ui.separator();
+            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), body), egui::Layout::top_down(egui::Align::Min), |ui| {
+                egui::ScrollArea::vertical().id_salt("settings_body").auto_shrink([false, false]).show(ui, |ui| {
+                    let (_, title, desc) = section_text(section, ss);
+                    ui.label(RichText::new(title).size(t.heading).color(p.text));
+                    ui.label(RichText::new(desc).size(t.body).color(p.muted));
+                    ui.add_space(sp.lg);
+                    match section {
+                        SettingsSection::General => general(ui, vm, theme, ss, out),
+                        SettingsSection::Language => language(ui, vm, theme, ss, out),
+                        SettingsSection::Audio => audio(ui, vm, theme, ss, out),
+                        SettingsSection::Models => models(ui, vm, theme, ss, out),
+                        SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
+                        SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
+                    }
+                });
+            });
+        });
+        ui.separator();
+
+        // Footer: note on the left, Done on the right.
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(g.icon, g.icon), egui::Sense::hover());
+            icons::paint(ui.painter(), rect, Icon::Info, p.faint, g.icon_stroke);
+            ui.label(RichText::new(ss.footer_note).size(t.caption).color(p.faint));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if Button::new(Kind::Primary, ss.done).show(ui, theme).clicked() {
+                    close = true;
+                }
+            });
+        });
+    });
+    if close || modal.should_close() {
+        vm.settings_window = None;
+    }
+}
+
+/// Setting row: title and description on the left, a compact control on the right.
+fn row(ui: &mut egui::Ui, theme: &UiTheme, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+    let (sp, g) = (&theme.spacing, &theme.geometry);
+    ui.horizontal(|ui| {
+        let text_width = (ui.available_width() - g.select_width - g.control_small - sp.lg).max(g.select_width);
+        ui.allocate_ui_with_layout(egui::vec2(text_width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(text_width);
+            caption(ui, theme, title, desc);
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
+    });
+    ui.add_space(sp.md);
+}
+
+/// Setting with a wide control (paths, hotkey): title and description, the control below.
+fn stacked(ui: &mut egui::Ui, theme: &UiTheme, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+    caption(ui, theme, title, desc);
+    ui.add_space(theme.spacing.xs);
+    ui.horizontal(control);
+    ui.add_space(theme.spacing.md);
+}
+
+fn caption(ui: &mut egui::Ui, theme: &UiTheme, title: &str, desc: &str) {
+    let (p, t) = (&theme.palette, &theme.typography);
+    ui.spacing_mut().item_spacing.y = theme.spacing.xs / 2.0;
+    ui.label(RichText::new(title).size(t.body).color(p.text));
+    ui.label(RichText::new(desc).size(t.caption).color(p.muted));
+}
+
+fn busy_hint(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings) {
+    if vm.busy() {
+        ui.label(RichText::new(ss.busy_hint).size(theme.typography.caption).color(theme.palette.danger));
+        ui.add_space(theme.spacing.sm);
+    }
+}
+
+fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    let mut auto = st.clipboard.auto_copy;
+    row(ui, theme, ss.auto_copy, ss.auto_copy_desc, |ui| {
+        if toggle::switch(ui, theme, &mut auto, ss.auto_copy, true).changed() {
+            out.extend(vm.change_settings(|s| s.clipboard.auto_copy = auto));
+        }
+    });
+    let mut clear = st.ui.clear_on_start;
+    row(ui, theme, ss.clear_on_start, ss.clear_on_start_desc, |ui| {
+        if toggle::switch(ui, theme, &mut clear, ss.clear_on_start, true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.clear_on_start = clear));
+        }
+    });
+    let cues = &st.sound_cues;
+    let mut enabled = cues.enabled;
+    row(ui, theme, ss.sounds, ss.sounds_desc, |ui| {
+        if toggle::switch(ui, theme, &mut enabled, ss.sounds, true).changed() {
+            out.extend(vm.change_settings(|s| s.sound_cues.enabled = enabled));
+        }
+    });
+    ui.indent("sound_cues", |ui| {
+        let mut copied = cues.on_copied;
+        if toggle::show(ui, theme, &mut copied, ss.sound_on_copied, cues.enabled).changed() {
+            out.extend(vm.change_settings(|s| s.sound_cues.on_copied = copied));
+        }
+        let mut error = cues.on_error;
+        if toggle::show(ui, theme, &mut error, ss.sound_on_error, cues.enabled).changed() {
+            out.extend(vm.change_settings(|s| s.sound_cues.on_error = error));
+        }
+    });
+}
+
+fn language(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    let width = theme.geometry.select_width;
+    let options = coded(UI_LANGUAGES);
+    let mut lang = st.ui.language.clone();
+    let label = shown(&options, &lang);
+    row(ui, theme, ss.ui_language, ss.ui_language_desc, |ui| {
+        if select::show(ui, theme, "ui_language", &mut lang, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.ui.language = lang));
+        }
+    });
+    let options = coded(SPEECH_LANGUAGES);
+    let mut speech = st.expected_language.clone();
+    let label = shown(&options, &speech);
+    row(ui, theme, ss.speech_language, ss.speech_language_desc, |ui| {
+        if select::show(ui, theme, "speech_language", &mut speech, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.expected_language = speech));
+        }
+    });
+}
+
+fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    busy_hint(ui, vm, theme, ss);
+    let busy = vm.busy();
+    let mut options = vec![(String::new(), ss.system_default.to_owned())];
+    options.extend(vm.devices.iter().map(|d| (d.clone(), d.clone())));
+    let mut device = st.capture.device.clone();
+    let label = shown(&options, &device);
+    stacked(ui, theme, ss.microphone, ss.microphone_desc, |ui| {
+        let width = theme.geometry.path_field_width;
+        let changed = ui
+            .add_enabled_ui(!busy, |ui| select::show(ui, theme, "microphone", &mut device, &options, &label, width).changed())
+            .inner;
+        if changed {
+            out.extend(vm.change_settings(|s| s.capture.device = device));
+        }
+        if IconButton::new(Icon::Refresh, ss.refresh_devices)
+            .kind(Kind::Secondary)
+            .enabled(!busy)
+            .show(ui, theme)
+            .clicked()
+        {
+            out.push(Command::RefreshDevices);
+        }
+    });
+}
+
+fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    busy_hint(ui, vm, theme, ss);
+    let busy = vm.busy();
+    let width = theme.geometry.path_field_width;
+    stacked(ui, theme, ss.model_dir, ss.model_dir_desc, |ui| {
+        ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.model_dir, "", width));
+    });
+    stacked(ui, theme, ss.vad_model, ss.vad_model_desc, |ui| {
+        ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.vad_model, "", width));
+    });
+    let loading = matches!(vm.model, ModelState::Loading) || matches!(vm.download, DownloadState::Running(_));
+    if Button::new(Kind::Secondary, ss.load).enabled(!busy && !loading).show(ui, theme).clicked() {
+        let model_dir = PathBuf::from(vm.edits.model_dir.trim());
+        let vad = PathBuf::from(vm.edits.vad_model.trim());
+        // Changed paths reload through ApplySettings; unchanged paths reload explicitly.
+        let change = vm.change_settings(|s| {
+            s.stt.model_dir = model_dir;
+            s.vad.model = vad;
+        });
+        out.push(change.unwrap_or(Command::ReloadModels));
+    }
+    if let ModelState::Failed(e) = &vm.model {
+        ui.add_space(theme.spacing.sm);
+        ui.label(RichText::new(e).size(theme.typography.caption).color(theme.palette.danger));
+    }
+}
+
+fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let width = theme.geometry.select_width;
+    let mut apply = false;
+    stacked(ui, theme, ss.hotkey, ss.hotkey_desc, |ui| {
+        let field = text_input::show(ui, theme, &mut vm.edits.hotkey, ss.hotkey_hint, width);
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        apply = entered || Button::new(Kind::Secondary, ss.apply).show(ui, theme).clicked();
+    });
+    if apply {
+        let binding = vm.edits.hotkey.trim().to_owned();
+        out.extend(vm.change_settings(|s| s.hotkey.binding = binding));
+    }
+    let color = if vm.hotkey_active { theme.palette.success } else { theme.palette.muted };
+    ui.label(RichText::new(&vm.hotkey_status).size(theme.typography.caption).color(color));
+}
+
+fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    let width = theme.geometry.select_width;
+    let options: Vec<(String, String)> = LOG_LEVELS.iter().map(|l| ((*l).to_owned(), (*l).to_owned())).collect();
+    let mut level = st.logging.level.clone();
+    let label = shown(&options, &level);
+    row(ui, theme, ss.log_level, ss.log_level_desc, |ui| {
+        if select::show(ui, theme, "log_level", &mut level, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.logging.level = level));
+        }
+    });
+    // Changing the thread count reloads the models, so it waits for the session to end.
+    busy_hint(ui, vm, theme, ss);
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let options = thread_options(cores, ss.auto);
+    let mut threads = st.stt.num_threads;
+    let label = shown(&options, &threads);
+    let busy = vm.busy();
+    row(ui, theme, ss.threads, ss.threads_desc, |ui| {
+        let changed = ui
+            .add_enabled_ui(!busy, |ui| select::show(ui, theme, "threads", &mut threads, &options, &label, width).changed())
+            .inner;
+        if changed {
+            out.extend(vm.change_settings(|s| s.stt.num_threads = threads));
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::i18n::Lang;
+
+    #[test]
+    fn every_section_has_its_own_title() {
+        for lang in [Lang::Ru, Lang::En] {
+            let ss = &lang.strings().settings_window;
+            let titles: Vec<_> = SettingsSection::ALL.iter().map(|&sec| section_text(sec, ss).1).collect();
+            for (i, a) in titles.iter().enumerate() {
+                assert!(!a.is_empty());
+                assert!(titles[i + 1..].iter().all(|b| b != a), "{a} repeats");
+            }
+        }
+    }
+
+    #[test]
+    fn threads_start_with_auto() {
+        let o = thread_options(4, "Auto");
+        assert_eq!(o.first(), Some(&(0, "Auto".to_owned())));
+        assert_eq!(o.last(), Some(&(4, "4".to_owned())));
+        assert_eq!(o.len(), 5);
+        assert_eq!(thread_options(0, "Auto").len(), 2);
+    }
+
+    #[test]
+    fn unlisted_value_is_shown_raw() {
+        let o = thread_options(2, "Auto");
+        assert_eq!(shown(&o, &0), "Auto");
+        assert_eq!(shown(&o, &16), "16");
+    }
+}
