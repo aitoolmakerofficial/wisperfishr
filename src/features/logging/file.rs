@@ -109,7 +109,10 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
         Event::DownloadFinished => (Info, "download finished".into()),
         Event::DownloadFailed(e) => (Error, format!("download failed: {e}")),
         Event::SettingsChanged(_) => (Info, "settings applied".into()),
-        Event::Devices(d) => (Info, format!("input devices: {}", d.len())),
+        Event::Devices { names, active } => {
+            let next = if active.name.is_empty() { "system default" } else { active.name.as_str() };
+            (Info, format!("input devices: {}; next recording: {next} ({:?})", names.len(), active.source))
+        }
         Event::HotkeyStatus { active, message } => {
             (Info, format!("hotkey: {} ({message})", if *active { "on" } else { "off" }))
         }

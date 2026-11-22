@@ -154,6 +154,7 @@ struct FeaturesV2 {
 struct CaptureV2 {
     provider: String,
     device: String,
+    favorite_device: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -235,7 +236,11 @@ impl From<&Settings> for FileV2 {
                 theme_file: s.ui.theme_file.clone(),
             },
             features: FeaturesV2 {
-                capture: CaptureV2 { provider: s.capture.provider.clone(), device: s.capture.device.clone() },
+                capture: CaptureV2 {
+                    provider: s.capture.provider.clone(),
+                    device: s.capture.device.clone(),
+                    favorite_device: s.capture.favorite_device.clone(),
+                },
                 stt: SttV2 {
                     provider: s.stt.provider.clone(),
                     model_dir: s.stt.model_dir.clone(),
@@ -286,7 +291,11 @@ impl From<FileV2> for Settings {
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
             },
-            capture: CaptureSettings { provider: x.capture.provider, device: x.capture.device },
+            capture: CaptureSettings {
+                provider: x.capture.provider,
+                device: x.capture.device,
+                favorite_device: x.capture.favorite_device,
+            },
             stt: SttSettings {
                 provider: x.stt.provider,
                 model_dir: x.stt.model_dir,
@@ -477,6 +486,7 @@ min_silence_duration = 1.0
         s.hotkey.binding = "F9".into();
         s.sound_cues.volume = 0.7;
         s.favorite_languages = vec!["de".into(), "uk".into()];
+        s.capture.favorite_device = "Микрофон (USB Audio)".into();
         let text = to_toml(&s).unwrap();
         assert!(text.contains("[features.stt]"));
         assert!(text.contains("favorite_languages"));
@@ -502,6 +512,7 @@ min_silence_duration = 1.0
         assert!(s.clipboard.auto_copy);
         assert_eq!(s.vad, Settings::default().vad);
         assert_eq!(s.favorite_languages, Settings::default().favorite_languages);
+        assert_eq!(s.capture.favorite_device, "");
     }
 
     #[test]

@@ -33,8 +33,8 @@ pub(super) enum StageOut {
 
 pub(super) type SegmenterParts = (Box<dyn ResamplerProvider>, Box<dyn VadProvider>);
 
-/// Per-session segmenter. Runs until the capture channel disconnects, then flushes and
-/// returns its providers for the next session.
+/// Per-session segmenter. Runs until the capture channel disconnects or capture reports an
+/// error, then flushes and returns its providers for the next session.
 pub(super) fn spawn_segmenter(
     audio: Receiver<CaptureMsg>,
     (mut resampler, mut vad): SegmenterParts,
@@ -62,7 +62,12 @@ pub(super) fn spawn_segmenter(
                     }
                     Err(e) => bus.publish(Event::Error(e.to_string())),
                 },
-                CaptureMsg::Error(e) => bus.publish(Event::Error(format!("audio: {e}"))),
+                CaptureMsg::Error(e) => {
+                    // Capture is gone (e.g. the microphone was unplugged): end the session
+                    // like Stop, keeping everything recognized so far.
+                    bus.publish(Event::Error(format!("audio: {e}")));
+                    break;
+                }
             }
         }
         let tail = resampler.flush();

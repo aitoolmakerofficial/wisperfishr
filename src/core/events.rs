@@ -1,6 +1,6 @@
 //! The language of the system (Art. 4): commands in, events out.
 
-use super::types::{CaptureInfo, DownloadJob, MetricsSnapshot, Phrase, Settings};
+use super::types::{ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, Phrase, Settings};
 
 /// What can be asked of the system. All commands go to `DictationController`.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,7 +37,9 @@ pub enum Event {
 
     // Configuration and environment
     SettingsChanged(Settings),
-    Devices(Vec<String>),
+    /// Connected input devices and the one the next recording uses. Published at start, on
+    /// request and whenever either changes (devices are polled while idle).
+    Devices { names: Vec<String>, active: ActiveDevice },
     HotkeyStatus { active: bool, message: String },
 
     // Session

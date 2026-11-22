@@ -180,8 +180,37 @@ pub struct ThemeColors(pub BTreeMap<String, Rgb>);
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptureSettings {
     pub provider: String,
-    /// Input device name; empty = system default.
+    /// Input device chosen by the user (the current one); empty = system default.
     pub device: String,
+    /// Favorite input device; used whenever it is connected. Empty = none.
+    pub favorite_device: String,
+}
+
+/// Why an input device is the one the next recording uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceSource {
+    Favorite,
+    Current,
+    SystemDefault,
+}
+
+/// The input device the next recording uses, chosen by the dictation pipeline from the
+/// favorite, the current choice and the connected devices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveDevice {
+    /// Exact name of a connected device; empty = system default.
+    pub name: String,
+    pub source: DeviceSource,
+    /// A favorite is set but not connected.
+    pub favorite_missing: bool,
+    /// A current device is set but not connected.
+    pub current_missing: bool,
+}
+
+impl Default for ActiveDevice {
+    fn default() -> Self {
+        Self { name: String::new(), source: DeviceSource::SystemDefault, favorite_missing: false, current_missing: false }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -266,7 +295,7 @@ impl Default for Settings {
                 theme_file: PathBuf::from(DEFAULT_THEME_FILE),
                 theme_colors: ThemeColors::default(),
             },
-            capture: CaptureSettings { provider: "cpal".into(), device: String::new() },
+            capture: CaptureSettings { provider: "cpal".into(), device: String::new(), favorite_device: String::new() },
             stt: SttSettings {
                 provider: "parakeet".into(),
                 model_dir: PathBuf::from("models/parakeet-tdt-0.6b-v3-int8"),

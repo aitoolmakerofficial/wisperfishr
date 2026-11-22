@@ -5,14 +5,15 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::core::bus::EventBus;
 use crate::core::error::CoreError;
 use crate::core::events::{Command, Event};
 use crate::core::interfaces::{PostProcessProvider, SttProvider, VadProvider};
-use crate::core::types::{Phrase, Settings};
+use crate::core::types::{ActiveDevice, Phrase, Settings};
 
+use super::devices;
 use super::session::Session;
 use super::stages::{self, RecIn, SegmenterParts, StageOut};
 use super::ProviderFactory;
@@ -21,7 +22,12 @@ enum Inbox {
     Command(Command),
     Stage(StageOut),
     ModelsLoaded { result: Result<Engines, CoreError>, secs: f32 },
+    /// Time to look for connected or disconnected input devices.
+    DevicesTick,
 }
+
+/// How often input devices are listed while idle (cpal has no plug-in notifications).
+const DEVICE_POLL: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(2) };
 
 struct Engines {
     stt: Box<dyn SttProvider>,
@@ -60,6 +66,9 @@ struct Controller {
     transcript: String,
     /// A reload was requested while loading; run it when the current load finishes.
     reload_pending: bool,
+    /// Last published input devices and the device the next recording uses.
+    devices: Vec<String>,
+    active: ActiveDevice,
 }
 
 /// Start the controller thread.
@@ -84,6 +93,14 @@ pub fn spawn(
         }
     })?;
 
+    let tick = inbox_tx.clone();
+    thread::Builder::new().name("device-poll".into()).spawn(move || loop {
+        thread::sleep(DEVICE_POLL);
+        if tick.send(Inbox::DevicesTick).is_err() {
+            return;
+        }
+    })?;
+
     let mut c = Controller {
         settings,
         factory,
@@ -96,10 +113,12 @@ pub fn spawn(
         recognizer: None,
         transcript: String::new(),
         reload_pending: false,
+        devices: Vec::new(),
+        active: ActiveDevice::default(),
     };
     thread::Builder::new().name("dictation".into()).spawn(move || {
         c.bus.publish(Event::SettingsChanged(c.settings.clone()));
-        c.bus.publish(Event::Devices((c.factory.list_devices)()));
+        c.refresh_devices(true);
         c.reload_models();
         c.run(inbox_rx);
     })?;
@@ -114,6 +133,9 @@ impl Controller {
                 Inbox::Stage(StageOut::Phrase(p)) => self.on_phrase(p),
                 Inbox::Stage(StageOut::SessionEnded) => self.on_session_ended(),
                 Inbox::ModelsLoaded { result, secs } => self.on_models_loaded(result, secs),
+                // During a session the device is fixed; changes show up after it ends.
+                Inbox::DevicesTick if self.state == State::Idle => self.refresh_devices(false),
+                Inbox::DevicesTick => {}
             }
         }
     }
@@ -142,10 +164,21 @@ impl Controller {
             Command::CopyTranscript => {
                 self.bus.publish(Event::CopyRequested { transcript: self.transcript.clone() });
             }
-            Command::RefreshDevices => {
-                self.bus.publish(Event::Devices((self.factory.list_devices)()));
-            }
+            Command::RefreshDevices => self.refresh_devices(true),
             Command::ApplySettings(s) => self.apply_settings(s),
+        }
+    }
+
+    /// Lists input devices, picks the one for the next recording and publishes both when
+    /// anything changed (or always, when `force`).
+    fn refresh_devices(&mut self, force: bool) {
+        let names = (self.factory.list_devices)();
+        let c = &self.settings.capture;
+        let active = devices::resolve(&c.favorite_device, &c.device, &names);
+        if force || names != self.devices || active != self.active {
+            self.devices = names.clone();
+            self.active = active.clone();
+            self.bus.publish(Event::Devices { names, active });
         }
     }
 
@@ -171,7 +204,11 @@ impl Controller {
         if self.settings.ui.clear_on_start {
             self.clear();
         }
-        let capture = match (self.factory.capture)(&self.settings) {
+        // Favorite, then current, then system default, from a fresh device list.
+        self.refresh_devices(false);
+        let mut session_settings = self.settings.clone();
+        session_settings.capture.device = self.active.name.clone();
+        let capture = match (self.factory.capture)(&session_settings) {
             Ok(c) => c,
             Err(e) => {
                 self.parts = Some(parts);
@@ -223,6 +260,7 @@ impl Controller {
         }
         self.state = State::Idle;
         self.bus.publish(Event::SessionStopped { transcript: self.transcript.clone() });
+        self.refresh_devices(false);
     }
 
     fn reload_models(&mut self) {
@@ -322,8 +360,12 @@ impl Controller {
         let reload = new.stt != self.settings.stt
             || new.vad != self.settings.vad
             || new.postprocess != self.settings.postprocess;
+        let capture_changed = new.capture != self.settings.capture;
         self.settings = new;
         self.bus.publish(Event::SettingsChanged(self.settings.clone()));
+        if capture_changed && self.state == State::Idle {
+            self.refresh_devices(false);
+        }
         if reload {
             self.reload_models();
         }

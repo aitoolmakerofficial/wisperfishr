@@ -65,16 +65,17 @@ impl CaptureProvider for CpalProvider {
             channels: config.channels,
         };
 
+        let name = info.device_name.clone();
         let stream = match format {
-            SampleFormat::F32 => build::<f32>(&device, config, sink),
-            SampleFormat::F64 => build::<f64>(&device, config, sink),
-            SampleFormat::I8 => build::<i8>(&device, config, sink),
-            SampleFormat::I16 => build::<i16>(&device, config, sink),
-            SampleFormat::I24 => build::<::cpal::I24>(&device, config, sink),
-            SampleFormat::I32 => build::<i32>(&device, config, sink),
-            SampleFormat::U8 => build::<u8>(&device, config, sink),
-            SampleFormat::U16 => build::<u16>(&device, config, sink),
-            SampleFormat::U32 => build::<u32>(&device, config, sink),
+            SampleFormat::F32 => build::<f32>(&device, config, sink, name),
+            SampleFormat::F64 => build::<f64>(&device, config, sink, name),
+            SampleFormat::I8 => build::<i8>(&device, config, sink, name),
+            SampleFormat::I16 => build::<i16>(&device, config, sink, name),
+            SampleFormat::I24 => build::<::cpal::I24>(&device, config, sink, name),
+            SampleFormat::I32 => build::<i32>(&device, config, sink, name),
+            SampleFormat::U8 => build::<u8>(&device, config, sink, name),
+            SampleFormat::U16 => build::<u16>(&device, config, sink, name),
+            SampleFormat::U32 => build::<u32>(&device, config, sink, name),
             other => return Err(CoreError::Audio(format!("unsupported sample format {other:?}"))),
         }?;
         stream.play().map_err(|e| CoreError::Audio(e.to_string()))?;
@@ -92,6 +93,7 @@ fn build<T>(
     device: &::cpal::Device,
     config: ::cpal::StreamConfig,
     sink: Sender<CaptureMsg>,
+    name: String,
 ) -> Result<::cpal::Stream, CoreError>
 where
     T: SizedSample,
@@ -114,12 +116,21 @@ where
                     // (an app error would play the error sound on every glitch).
                     log::warn!("audio capture glitch: {err}");
                 } else {
-                    let _ = err_sink.send(CaptureMsg::Error(err.to_string()));
+                    let msg = stream_error_message(err.kind(), &err.to_string(), &name);
+                    let _ = err_sink.send(CaptureMsg::Error(msg));
                 }
             },
             None,
         )
         .map_err(|e| CoreError::Audio(e.to_string()))
+}
+
+/// Text of a stream error that ends capture; an unplugged device says so plainly.
+fn stream_error_message(kind: ::cpal::ErrorKind, raw: &str, device: &str) -> String {
+    match kind {
+        ::cpal::ErrorKind::DeviceNotAvailable => format!("input device disconnected: {device}"),
+        _ => raw.to_owned(),
+    }
 }
 
 /// Stream errors that do not stop capture: buffer xruns and automatic rerouting.
@@ -136,5 +147,12 @@ mod tests {
         assert!(is_transient(::cpal::ErrorKind::Xrun));
         assert!(is_transient(::cpal::ErrorKind::DeviceChanged));
         assert!(!is_transient(::cpal::ErrorKind::DeviceNotAvailable));
+    }
+
+    #[test]
+    fn unplugged_device_is_named() {
+        let m = stream_error_message(::cpal::ErrorKind::DeviceNotAvailable, "raw", "Mic (USB)");
+        assert_eq!(m, "input device disconnected: Mic (USB)");
+        assert_eq!(stream_error_message(::cpal::ErrorKind::Xrun, "raw", "Mic"), "raw");
     }
 }

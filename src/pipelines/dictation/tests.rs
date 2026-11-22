@@ -1,7 +1,7 @@
 //! Pipeline tests on fake providers (Art. 10.2).
 
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::core::bus::{CommandSender, EventBus};
@@ -10,13 +10,16 @@ use crate::core::events::{Command, Event};
 use crate::core::interfaces::{
     CaptureMsg, CaptureProvider, ResamplerProvider, SttProvider, VadProvider,
 };
-use crate::core::types::{AudioFrame, CaptureInfo, Phrase, Segment, Settings};
+use crate::core::types::{AudioFrame, CaptureInfo, DeviceSource, Phrase, Segment, Settings};
 
 use super::ProviderFactory;
 
-/// Sends its frames on start, keeps the channel open until `stop`.
+/// Sends its frames on start (then an error when `fail`), keeps the channel open until `stop`.
+/// Reports the device it was asked for ("default" for the system default).
 struct FakeCapture {
     frames: Vec<f32>,
+    fail: bool,
+    device: String,
     sink: Option<Sender<CaptureMsg>>,
 }
 
@@ -26,8 +29,12 @@ impl CaptureProvider for FakeCapture {
             let frame = AudioFrame { samples: vec![*v; 4], channels: 1, sample_rate: 16_000 };
             sink.send(CaptureMsg::Frame(frame)).unwrap();
         }
+        if self.fail {
+            sink.send(CaptureMsg::Error("input device disconnected: fake".into())).unwrap();
+        }
         self.sink = Some(sink);
-        Ok(CaptureInfo { device_name: "fake".into(), sample_rate: 16_000, channels: 1 })
+        let device_name = if self.device.is_empty() { "default".into() } else { self.device.clone() };
+        Ok(CaptureInfo { device_name, sample_rate: 16_000, channels: 1 })
     }
     fn stop(&mut self) {
         self.sink = None;
@@ -99,17 +106,61 @@ impl SttProvider for FakeStt {
     }
 }
 
+type Devices = Arc<Mutex<Vec<String>>>;
+
 fn factory(frames: Vec<f32>) -> ProviderFactory {
+    factory_with(frames, false, Arc::new(Mutex::new(vec!["fake".into()])))
+}
+
+fn factory_with(frames: Vec<f32>, fail: bool, devices: Devices) -> ProviderFactory {
     ProviderFactory {
-        capture: Arc::new(move |_s: &Settings| {
-            Ok(Box::new(FakeCapture { frames: frames.clone(), sink: None }) as Box<dyn CaptureProvider>)
+        capture: Arc::new(move |s: &Settings| {
+            let device = s.capture.device.clone();
+            Ok(Box::new(FakeCapture { frames: frames.clone(), fail, device, sink: None }) as Box<dyn CaptureProvider>)
         }),
         resampler: Arc::new(|| Box::new(PassResampler)),
         vad: Arc::new(|_s: &Settings| Ok(Box::new(FakeVad::default()) as Box<dyn VadProvider>)),
         stt: Arc::new(|_s: &Settings| Ok(Box::new(FakeStt) as Box<dyn SttProvider>)),
         postprocess: Arc::new(|_s: &Settings| Ok(Vec::new())),
-        list_devices: Arc::new(|| vec!["fake".into()]),
+        list_devices: Arc::new(move || devices.lock().unwrap().clone()),
     }
+}
+
+fn start_with(settings: Settings, f: ProviderFactory) -> (CommandSender, Receiver<Event>) {
+    let bus = EventBus::new();
+    let events = bus.subscribe();
+    let (commands, rx) = CommandSender::channel();
+    super::spawn(settings, f, bus, rx).unwrap();
+    wait_for(&events, |e| matches!(e, Event::ModelsReady { .. }));
+    (commands, events)
+}
+
+fn session_device(cmd: &CommandSender, ev: &Receiver<Event>) -> String {
+    cmd.send(Command::Start);
+    let seen = wait_for(ev, |e| matches!(e, Event::SessionStarted(_)));
+    cmd.send(Command::Stop);
+    wait_for(ev, |e| matches!(e, Event::SessionStopped { .. }));
+    match seen.last() {
+        Some(Event::SessionStarted(info)) => info.device_name.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Events that arrive within `time`.
+fn quiet(rx: &Receiver<Event>, time: Duration) -> Vec<Event> {
+    let deadline = Instant::now() + time;
+    let mut seen = Vec::new();
+    while let Ok(ev) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        seen.push(ev);
+    }
+    seen
+}
+
+fn mic_settings() -> Settings {
+    let mut s = Settings::default();
+    s.capture.favorite_device = "Mic (USB)".into();
+    s.capture.device = "Realtek".into();
+    s
 }
 
 fn start(frames: Vec<f32>) -> (CommandSender, Receiver<Event>) {
@@ -200,4 +251,63 @@ fn start_before_models_is_rejected_without_crash() {
     wait_for(&events, |e| matches!(e, Event::ModelsFailed(_)));
     cmd.send(Command::Start);
     wait_for(&events, |e| matches!(e, Event::Error(m) if m.contains("not loaded")));
+}
+
+#[test]
+fn favorite_then_current_then_system_default() {
+    let devices: Devices = Arc::new(Mutex::new(vec!["Realtek".into(), "Mic (2- USB)".into()]));
+    let (cmd, ev) = start_with(mic_settings(), factory_with(vec![1.0], false, devices.clone()));
+    // The favorite is found in another port.
+    assert_eq!(session_device(&cmd, &ev), "Mic (2- USB)");
+    devices.lock().unwrap().retain(|d| d != "Mic (2- USB)");
+    assert_eq!(session_device(&cmd, &ev), "Realtek");
+    devices.lock().unwrap().clear();
+    assert_eq!(session_device(&cmd, &ev), "default");
+}
+
+#[test]
+fn polling_publishes_devices_only_on_change() {
+    let devices: Devices = Arc::new(Mutex::new(vec!["Realtek".into()]));
+    let (_cmd, ev) = start_with(mic_settings(), factory_with(vec![], false, devices.clone()));
+    let is_devices = |e: &Event| matches!(e, Event::Devices { .. });
+    assert!(!quiet(&ev, Duration::from_millis(300)).iter().any(is_devices), "no change, no event");
+
+    devices.lock().unwrap().push("Mic (USB)".into());
+    let seen = wait_for(&ev, is_devices);
+    match seen.last() {
+        Some(Event::Devices { names, active }) => {
+            assert_eq!(names.len(), 2);
+            assert_eq!((active.name.as_str(), active.source), ("Mic (USB)", DeviceSource::Favorite));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(!quiet(&ev, Duration::from_millis(300)).iter().any(is_devices));
+}
+
+#[test]
+fn favorite_plugged_in_during_recording_is_used_next_time() {
+    let devices: Devices = Arc::new(Mutex::new(vec!["Realtek".into()]));
+    let (cmd, ev) = start_with(mic_settings(), factory_with(vec![1.0], false, devices.clone()));
+    cmd.send(Command::Start);
+    wait_for(&ev, |e| matches!(e, Event::SessionStarted(info) if info.device_name == "Realtek"));
+    devices.lock().unwrap().push("Mic (USB)".into());
+    let during = quiet(&ev, Duration::from_millis(300));
+    assert!(!during.iter().any(|e| matches!(e, Event::Devices { .. })), "device fixed during a session");
+    cmd.send(Command::Stop);
+    let after = wait_for(&ev, |e| matches!(e, Event::Devices { .. }));
+    assert!(after.iter().any(|e| matches!(e, Event::SessionStopped { .. })));
+    assert_eq!(session_device(&cmd, &ev), "Mic (USB)");
+}
+
+#[test]
+fn unplugged_microphone_ends_the_session_and_keeps_the_text() {
+    let devices: Devices = Arc::new(Mutex::new(vec!["fake".into()]));
+    let (cmd, ev) = start_with(Settings::default(), factory_with(vec![1.0, 0.0, 2.0], true, devices));
+    cmd.send(Command::Start);
+    // No Stop: the capture error ends the session by itself.
+    let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
+    assert!(seen.iter().any(|e| matches!(e, Event::Error(m) if m.contains("disconnected"))));
+    assert_eq!(transcript(&seen).as_deref(), Some("w1 w2"));
+    // The pipeline is idle and ready again.
+    assert_eq!(session_device(&cmd, &ev), "default");
 }

@@ -5,6 +5,7 @@
 //! depends on `features/` (Art. 1.3).
 
 mod controller;
+mod devices;
 mod session;
 mod stages;
 

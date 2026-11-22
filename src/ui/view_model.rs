@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use crate::core::events::{Command, Event};
-use crate::core::types::{rtf, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
+use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
 
 /// Audio levels kept for the meter (more than its bars).
 pub const LEVEL_HISTORY: usize = 64;
@@ -100,6 +100,8 @@ pub struct ViewModel {
     pub last_rtf: Option<f32>,
 
     pub devices: Vec<String>,
+    /// The input device the next recording uses (from the pipeline).
+    pub active_device: ActiveDevice,
     pub hotkey_active: bool,
     pub hotkey_status: String,
     pub edits: Edits,
@@ -130,6 +132,7 @@ impl Default for ViewModel {
             decode_secs: 0.0,
             last_rtf: None,
             devices: Vec::new(),
+            active_device: ActiveDevice::default(),
             hotkey_active: false,
             hotkey_status: String::new(),
             edits: Edits::default(),
@@ -240,7 +243,10 @@ impl ViewModel {
                 };
                 self.settings = Some(s);
             }
-            Event::Devices(d) => self.devices = d,
+            Event::Devices { names, active } => {
+                self.devices = names;
+                self.active_device = active;
+            }
             Event::HotkeyStatus { active, message } => {
                 self.hotkey_active = active;
                 self.hotkey_status = message;
