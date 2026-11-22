@@ -111,13 +111,14 @@ where
                 let _ = sink.send(CaptureMsg::Frame(AudioFrame { samples, channels, sample_rate }));
             },
             move |err: ::cpal::Error| {
-                if is_transient(err.kind()) {
-                    // Glitches the stream recovers from by itself: log only, no app error
-                    // (an app error would play the error sound on every glitch).
-                    log::warn!("audio capture glitch: {err}");
+                if ends_capture(err.kind()) {
+                    let _ = err_sink.send(CaptureMsg::Error(format!("input device disconnected: {name}")));
                 } else {
-                    let msg = stream_error_message(err.kind(), &err.to_string(), &name);
-                    let _ = err_sink.send(CaptureMsg::Error(msg));
+                    // Glitches, a changed Windows default device (the stream stays on its
+                    // device), refused real-time priority: recording goes on. Log only, no app
+                    // error (it would play the error sound). If audio really stops arriving,
+                    // the segmenter ends the session after a stall.
+                    log::warn!("audio capture: {err}");
                 }
             },
             None,
@@ -125,34 +126,22 @@ where
         .map_err(|e| CoreError::Audio(e.to_string()))
 }
 
-/// Text of a stream error that ends capture; an unplugged device says so plainly.
-fn stream_error_message(kind: ::cpal::ErrorKind, raw: &str, device: &str) -> String {
-    match kind {
-        ::cpal::ErrorKind::DeviceNotAvailable => format!("input device disconnected: {device}"),
-        _ => raw.to_owned(),
-    }
-}
-
-/// Stream errors that do not stop capture: buffer xruns and automatic rerouting.
-fn is_transient(kind: ::cpal::ErrorKind) -> bool {
-    matches!(kind, ::cpal::ErrorKind::Xrun | ::cpal::ErrorKind::DeviceChanged)
+/// Only a device that is gone ends the session at once. A muted microphone is not an error at
+/// all: it keeps delivering (silent) audio.
+fn ends_capture(kind: ::cpal::ErrorKind) -> bool {
+    matches!(kind, ::cpal::ErrorKind::DeviceNotAvailable)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ::cpal::ErrorKind;
 
     #[test]
-    fn xrun_and_reroute_are_transient_device_loss_is_not() {
-        assert!(is_transient(::cpal::ErrorKind::Xrun));
-        assert!(is_transient(::cpal::ErrorKind::DeviceChanged));
-        assert!(!is_transient(::cpal::ErrorKind::DeviceNotAvailable));
-    }
-
-    #[test]
-    fn unplugged_device_is_named() {
-        let m = stream_error_message(::cpal::ErrorKind::DeviceNotAvailable, "raw", "Mic (USB)");
-        assert_eq!(m, "input device disconnected: Mic (USB)");
-        assert_eq!(stream_error_message(::cpal::ErrorKind::Xrun, "raw", "Mic"), "raw");
+    fn only_a_missing_device_ends_capture() {
+        assert!(ends_capture(ErrorKind::DeviceNotAvailable));
+        for kind in [ErrorKind::Xrun, ErrorKind::DeviceChanged, ErrorKind::StreamInvalidated, ErrorKind::RealtimeDenied] {
+            assert!(!ends_capture(kind), "{kind:?}");
+        }
     }
 }

@@ -41,6 +41,32 @@ impl CaptureProvider for FakeCapture {
     }
 }
 
+/// A muted microphone: keeps sending silent frames every 20 ms until `stop`.
+struct MutedCapture {
+    running: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl CaptureProvider for MutedCapture {
+    fn start(&mut self, sink: Sender<CaptureMsg>) -> Result<CaptureInfo, CoreError> {
+        use std::sync::atomic::Ordering;
+        self.running.store(true, Ordering::SeqCst);
+        let running = self.running.clone();
+        std::thread::spawn(move || {
+            while running.load(Ordering::SeqCst) {
+                let frame = AudioFrame { samples: vec![0.0; 320], channels: 1, sample_rate: 16_000 };
+                if sink.send(CaptureMsg::Frame(frame)).is_err() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        Ok(CaptureInfo { device_name: "muted".into(), sample_rate: 16_000, channels: 1 })
+    }
+    fn stop(&mut self) {
+        self.running.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 struct PassResampler;
 impl ResamplerProvider for PassResampler {
     fn process(&mut self, frame: &AudioFrame) -> Result<Vec<f32>, CoreError> {
@@ -310,4 +336,31 @@ fn unplugged_microphone_ends_the_session_and_keeps_the_text() {
     assert_eq!(transcript(&seen).as_deref(), Some("w1 w2"));
     // The pipeline is idle and ready again.
     assert_eq!(session_device(&cmd, &ev), "default");
+}
+
+#[test]
+fn muted_microphone_keeps_recording() {
+    let mut f = factory(vec![]);
+    f.capture = Arc::new(|_s: &Settings| {
+        let running = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        Ok(Box::new(MutedCapture { running }) as Box<dyn CaptureProvider>)
+    });
+    let (cmd, ev) = start_with(Settings::default(), f);
+    cmd.send(Command::Start);
+    wait_for(&ev, |e| matches!(e, Event::SessionStarted(_)));
+    // Silence for longer than the stall limit: still recording, no error.
+    let during = quiet(&ev, super::stages::AUDIO_STALL * 2);
+    assert!(!during.iter().any(|e| matches!(e, Event::SessionStopped { .. } | Event::Error(_))), "{during:?}");
+    cmd.send(Command::Stop);
+    wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
+}
+
+#[test]
+fn stalled_capture_ends_the_session_and_keeps_the_text() {
+    // FakeCapture sends its frames once and then nothing, without an error.
+    let (cmd, ev) = start(vec![1.0, 0.0, 2.0]);
+    cmd.send(Command::Start);
+    let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
+    assert!(seen.iter().any(|e| matches!(e, Event::Error(m) if m.contains("stopped sending"))));
+    assert_eq!(transcript(&seen).as_deref(), Some("w1 w2"));
 }
