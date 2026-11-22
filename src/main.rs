@@ -5,6 +5,7 @@ mod config;
 mod download;
 mod engine;
 mod error;
+mod hotkey;
 mod metrics;
 mod pipeline;
 mod ui;

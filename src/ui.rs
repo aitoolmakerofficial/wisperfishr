@@ -1,7 +1,7 @@
 //! egui window: record / stop, live transcript, language, model path, metrics.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -9,6 +9,7 @@ use eframe::egui;
 use crate::audio::{self, Capture};
 use crate::config::Config;
 use crate::download::{self, Progress};
+use crate::hotkey;
 use crate::metrics::{Monitor, Snapshot};
 use crate::pipeline::{self, Command, Event, Worker};
 
@@ -62,13 +63,29 @@ pub struct RustyfishApp {
     last_sample: Instant,
 
     status: String,
+
+    ctx: egui::Context,
+    hotkey_tx: Sender<()>,
+    hotkey_rx: Receiver<()>,
+    hotkey_reg: Option<hotkey::Registration>,
+    hotkey_edit: String,
+    hotkey_status: String,
+    clipboard: Option<arboard::Clipboard>,
 }
 
 impl RustyfishApp {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, cfg_path: PathBuf) -> Self {
         let ctx = cc.egui_ctx.clone();
         let worker = pipeline::spawn(move || ctx.request_repaint());
+        let (hotkey_tx, hotkey_rx) = mpsc::channel();
         let mut app = Self {
+            ctx: cc.egui_ctx.clone(),
+            hotkey_tx,
+            hotkey_rx,
+            hotkey_reg: None,
+            hotkey_edit: cfg.hotkey.clone(),
+            hotkey_status: String::new(),
+            clipboard: None,
             model_dir_edit: cfg.model_dir.display().to_string(),
             vad_edit: cfg.vad_model.display().to_string(),
             cfg,
@@ -89,8 +106,45 @@ impl RustyfishApp {
             last_sample: Instant::now(),
             status: String::new(),
         };
+        app.apply_hotkey();
         app.load_or_ask();
         app
+    }
+
+    /// (Re)register the global hotkey from `cfg.hotkey`.
+    fn apply_hotkey(&mut self) {
+        self.hotkey_reg = None; // unregister the old one first
+        let text = self.cfg.hotkey.trim().to_owned();
+        if text.is_empty() {
+            self.hotkey_status = "off".into();
+            return;
+        }
+        let result = hotkey::parse(&text).and_then(|hk| {
+            let ctx = self.ctx.clone();
+            hotkey::register(hk, self.hotkey_tx.clone(), move || ctx.request_repaint())
+        });
+        match result {
+            Ok(reg) => {
+                self.hotkey_reg = Some(reg);
+                self.hotkey_status = "active".into();
+            }
+            Err(e) => self.hotkey_status = e,
+        }
+    }
+
+    fn toggle_recording(&mut self) {
+        if self.recording() {
+            self.stop();
+        } else if matches!(self.model, ModelState::Ready { .. }) && !self.finishing {
+            self.start();
+        }
+    }
+
+    fn clear_transcript(&mut self) {
+        self.transcript.clear();
+        self.audio_secs = 0.0;
+        self.decode_secs = 0.0;
+        self.last_rtf = None;
     }
 
     fn load_or_ask(&mut self) {
@@ -115,6 +169,9 @@ impl RustyfishApp {
     }
 
     fn start(&mut self) {
+        if self.cfg.clear_on_start {
+            self.clear_transcript();
+        }
         let (tx, rx) = mpsc::channel();
         match audio::start(&self.cfg.input_device, tx) {
             Ok(cap) => {
@@ -137,6 +194,18 @@ impl RustyfishApp {
         self.status = "finishing transcription…".into();
     }
 
+    fn copy_to_clipboard(&mut self) -> std::result::Result<(), String> {
+        if self.clipboard.is_none() {
+            self.clipboard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+        }
+        let cb = self.clipboard.as_mut().expect("clipboard initialized above");
+        cb.set_text(self.transcript.clone()).map_err(|e| {
+            // Drop a broken handle so the next attempt reopens it.
+            self.clipboard = None;
+            e.to_string()
+        })
+    }
+
     fn poll_worker(&mut self) {
         while let Ok(ev) = self.worker.events.try_recv() {
             match ev {
@@ -154,6 +223,12 @@ impl RustyfishApp {
                     self.audio_secs += seg.audio_secs;
                     self.decode_secs += seg.decode_secs;
                     self.last_rtf = Some(seg.rtf());
+                    if self.cfg.auto_copy {
+                        self.status = match self.copy_to_clipboard() {
+                            Ok(()) => "phrase recognized, transcript copied to clipboard".into(),
+                            Err(e) => format!("clipboard error: {e}"),
+                        };
+                    }
                 }
                 Event::SessionDone => {
                     self.finishing = false;
@@ -312,6 +387,26 @@ impl RustyfishApp {
         });
 
         ui.horizontal(|ui| {
+            ui.label("Start/stop hotkey:");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.hotkey_edit)
+                    .hint_text("e.g. Ctrl+Shift+Space, F9; empty = off")
+                    .desired_width(180.0),
+            );
+            if ui.button("Apply").clicked() {
+                self.cfg.hotkey = self.hotkey_edit.trim().to_owned();
+                self.save_cfg();
+                self.apply_hotkey();
+            }
+            let color = if self.hotkey_reg.is_some() {
+                egui::Color32::LIGHT_GREEN
+            } else {
+                egui::Color32::GRAY
+            };
+            ui.colored_label(color, &self.hotkey_status);
+        });
+
+        ui.horizontal(|ui| {
             ui.label("Model dir:");
             ui.add_enabled(!busy, egui::TextEdit::singleline(&mut self.model_dir_edit).desired_width(420.0));
         });
@@ -368,10 +463,22 @@ impl RustyfishApp {
 }
 
 impl eframe::App for RustyfishApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    /// Runs before every frame and also while the window is minimized,
+    /// so the hotkey and auto-copy work in the background.
+    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_worker();
+        let mut presses = 0;
+        while self.hotkey_rx.try_recv().is_ok() {
+            presses += 1;
+        }
+        if presses % 2 == 1 {
+            self.toggle_recording();
+        }
         self.poll_download();
         self.sample_metrics();
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.download_dialog(&ctx);
 
@@ -403,17 +510,30 @@ impl eframe::App for RustyfishApp {
                     .add_enabled(!self.transcript.is_empty(), egui::Button::new("Copy"))
                     .clicked()
                 {
-                    ui.ctx().copy_text(self.transcript.clone());
-                    self.status = "copied to clipboard".into();
+                    self.status = match self.copy_to_clipboard() {
+                        Ok(()) => "copied to clipboard".into(),
+                        Err(e) => format!("clipboard error: {e}"),
+                    };
+                }
+                if ui
+                    .toggle_value(&mut self.cfg.auto_copy, "Auto-copy")
+                    .on_hover_text("Copy the transcript to the clipboard as soon as each phrase is recognized.")
+                    .changed()
+                {
+                    self.save_cfg();
                 }
                 if ui
                     .add_enabled(!self.recording() && !self.finishing, egui::Button::new("Clear"))
                     .clicked()
                 {
-                    self.transcript.clear();
-                    self.audio_secs = 0.0;
-                    self.decode_secs = 0.0;
-                    self.last_rtf = None;
+                    self.clear_transcript();
+                }
+                if ui
+                    .toggle_value(&mut self.cfg.clear_on_start, "Clear on start")
+                    .on_hover_text("Clear the transcript when a new recording starts.")
+                    .changed()
+                {
+                    self.save_cfg();
                 }
             });
             ui.add_space(4.0);

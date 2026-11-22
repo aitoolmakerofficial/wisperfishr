@@ -23,6 +23,12 @@ pub struct Config {
     pub num_threads: u32,
     /// Input device name; empty = system default.
     pub input_device: String,
+    /// Copy the transcript to the clipboard after every recognized phrase.
+    pub auto_copy: bool,
+    /// Clear the transcript when a new recording starts.
+    pub clear_on_start: bool,
+    /// System-wide start/stop hotkey, e.g. "Ctrl+Shift+Space" or "F9". Empty = off.
+    pub hotkey: String,
     pub vad: VadConfig,
     pub download: DownloadConfig,
 }
@@ -69,6 +75,9 @@ impl Default for Config {
             expected_language: "en".to_owned(),
             num_threads: 0,
             input_device: String::new(),
+            auto_copy: false,
+            clear_on_start: true,
+            hotkey: "Ctrl+Shift+Space".to_owned(),
             vad: VadConfig::default(),
             download: DownloadConfig::default(),
         }
