@@ -9,7 +9,7 @@ use eframe::egui::{self, RichText};
 
 use crate::core::events::Command;
 use crate::ui::i18n::{SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
-use crate::ui::theme::UiTheme;
+use crate::ui::theme::{style, UiTheme};
 use crate::ui::view_model::{DownloadState, ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::button::{Button, Kind};
 use crate::ui::widgets::icon_button::IconButton;
@@ -50,6 +50,8 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     let Some(section) = vm.settings_window else {
         return;
     };
+    let settings_theme = theme.for_settings();
+    let theme = &settings_theme;
     let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
     let ss = &s.settings_window;
     // Shrink to fit small windows; the card adds its own margin around the content.
@@ -61,6 +63,7 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     let modal = egui::Modal::new(egui::Id::unique("settings_window")).frame(frame::card(theme)).show(ctx, |ui| {
         ui.set_min_size(size);
         ui.set_max_size(size);
+        style::apply_typography(ui.style_mut(), t);
 
         // Header: title and subtitle, close button.
         ui.horizontal(|ui| {

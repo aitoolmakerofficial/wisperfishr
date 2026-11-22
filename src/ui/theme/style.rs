@@ -6,7 +6,7 @@ use eframe::egui::{
     Color32, CornerRadius, FontId, Margin, Shadow, Stroke, TextStyle, Visuals,
 };
 
-use super::UiTheme;
+use super::{Typography, UiTheme};
 
 /// Installs the theme for both egui light and dark modes and pins dark mode, so the window
 /// looks the same whatever the OS theme is.
@@ -17,10 +17,8 @@ pub fn install(ctx: &egui::Context, theme: &UiTheme) {
     ctx.set_theme(egui::Theme::Dark);
 }
 
-pub fn build(theme: &UiTheme) -> egui::Style {
-    let (p, s, t, g) = (&theme.palette, &theme.spacing, &theme.typography, &theme.geometry);
-    let mut style = egui::Style { visuals: Visuals::dark(), ..Default::default() };
-
+/// Text sizes of a part of the window (the settings window has its own, see `for_settings`).
+pub fn apply_typography(style: &mut egui::Style, t: &Typography) {
     style.text_styles = [
         (TextStyle::Small, FontId::proportional(t.caption)),
         (TextStyle::Body, FontId::proportional(t.body)),
@@ -29,6 +27,13 @@ pub fn build(theme: &UiTheme) -> egui::Style {
         (TextStyle::Monospace, FontId::monospace(t.mono)),
     ]
     .into();
+}
+
+pub fn build(theme: &UiTheme) -> egui::Style {
+    let (p, s, t, g) = (&theme.palette, &theme.spacing, &theme.typography, &theme.geometry);
+    let mut style = egui::Style { visuals: Visuals::dark(), ..Default::default() };
+
+    apply_typography(&mut style, t);
 
     let sp = &mut style.spacing;
     sp.item_spacing = egui::vec2(s.sm, s.sm);

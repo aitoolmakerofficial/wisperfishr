@@ -17,6 +17,8 @@ pub struct UiTheme {
     pub palette: Palette,
     pub spacing: Spacing,
     pub typography: Typography,
+    /// Larger text of the settings window (operator request).
+    pub settings_typography: Typography,
     pub geometry: Geometry,
 }
 
@@ -26,6 +28,11 @@ impl UiTheme {
         let mut theme = amber::theme();
         overrides::apply(&mut theme.palette, overrides);
         theme
+    }
+
+    /// The same theme with the settings window text sizes.
+    pub fn for_settings(&self) -> Self {
+        Self { typography: self.settings_typography, ..self.clone() }
     }
 }
 

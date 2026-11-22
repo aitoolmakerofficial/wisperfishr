@@ -30,6 +30,7 @@ pub fn theme() -> UiTheme {
         },
         spacing: Spacing { xs: 4.0, sm: 8.0, md: 12.0, lg: 16.0, xl: 24.0, xxl: 32.0 },
         typography: Typography { caption: 12.0, body: 14.0, heading: 18.0, mono: 13.0 },
+        settings_typography: Typography { caption: 14.0, body: 14.0, heading: 18.0, mono: 14.0 },
         geometry: Geometry {
             control_small: 32.0,
             control_default: 40.0,
