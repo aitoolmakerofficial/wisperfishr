@@ -53,6 +53,11 @@ pub fn theme() -> UiTheme {
             settings_height: 620.0,
             sidebar_width: 220.0,
             chip_min_width: 150.0,
+            window_width: 940.0,
+            window_height: 760.0,
+            window_min_width: 720.0,
+            window_min_height: 520.0,
+            meter_min_width: 120.0,
         },
     }
 }

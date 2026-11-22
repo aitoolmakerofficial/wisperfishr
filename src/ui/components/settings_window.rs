@@ -83,9 +83,11 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
 
         let footer = g.control_default + sp.sm * 2.0;
         let body = (ui.available_height() - footer).max(0.0);
+        // The sidebar gives up width in a small window; the section body keeps the rest.
+        let sidebar = g.sidebar_width.min(size.x * 0.34);
         ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(egui::vec2(g.sidebar_width, body), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_min_size(egui::vec2(g.sidebar_width, body));
+            ui.allocate_ui_with_layout(egui::vec2(sidebar, body), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(egui::vec2(sidebar, body));
                 ui.label(RichText::new(ss.sections_caption).size(t.caption).color(p.faint));
                 ui.add_space(sp.xs);
                 for sec in SettingsSection::ALL {
@@ -132,9 +134,13 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     }
 }
 
-/// Setting row: title and description on the left, a compact control on the right.
+/// Setting row: title and description on the left, a compact control on the right; stacked
+/// when the body is too narrow for both.
 fn row(ui: &mut egui::Ui, theme: &UiTheme, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
     let (sp, g) = (&theme.spacing, &theme.geometry);
+    if ui.available_width() < g.select_width * 2.0 + g.control_small + sp.lg {
+        return stacked(ui, theme, title, desc, control);
+    }
     ui.horizontal(|ui| {
         let text_width = (ui.available_width() - g.select_width - g.control_small - sp.lg).max(g.select_width);
         ui.allocate_ui_with_layout(egui::vec2(text_width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -152,6 +158,12 @@ fn stacked(ui: &mut egui::Ui, theme: &UiTheme, title: &str, desc: &str, control:
     ui.add_space(theme.spacing.xs);
     ui.horizontal(control);
     ui.add_space(theme.spacing.md);
+}
+
+/// Width of a wide control (paths, microphones): its theme width, but never wider than the
+/// body minus `reserve` (buttons next to it).
+fn wide(ui: &egui::Ui, theme: &UiTheme, reserve: f32) -> f32 {
+    theme.geometry.path_field_width.min(ui.available_width() - reserve).max(theme.geometry.select_compact_width)
 }
 
 fn caption(ui: &mut egui::Ui, theme: &UiTheme, title: &str, desc: &str) {
@@ -303,7 +315,7 @@ fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsString
     let mut favorite = st.capture.favorite_device.clone();
     let label = shown(&options, &favorite);
     stacked(ui, theme, ss.favorite_microphone, ss.favorite_microphone_desc, |ui| {
-        let width = theme.geometry.path_field_width;
+        let width = wide(ui, theme, 0.0);
         if select::show(ui, theme, "favorite_microphone", &mut favorite, &options, &label, width).changed() {
             out.extend(vm.change_settings(|s| s.capture.favorite_device = favorite));
         }
@@ -313,7 +325,8 @@ fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsString
     let mut device = st.capture.device.clone();
     let label = shown(&options, &device);
     stacked(ui, theme, ss.microphone, ss.microphone_desc, |ui| {
-        let width = theme.geometry.path_field_width;
+        // Room for the refresh button next to the select.
+        let width = wide(ui, theme, theme.geometry.control_small + theme.spacing.sm);
         let changed = ui
             .add_enabled_ui(!busy, |ui| select::show(ui, theme, "microphone", &mut device, &options, &label, width).changed())
             .inner;
@@ -334,11 +347,13 @@ fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsString
 fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
     busy_hint(ui, vm, theme, ss);
     let busy = vm.busy();
-    let width = theme.geometry.path_field_width;
+    // Long paths scroll inside the field; the field never grows past the body.
     stacked(ui, theme, ss.model_dir, ss.model_dir_desc, |ui| {
+        let width = wide(ui, theme, 0.0);
         ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.model_dir, "", width));
     });
     stacked(ui, theme, ss.vad_model, ss.vad_model_desc, |ui| {
+        let width = wide(ui, theme, 0.0);
         ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.vad_model, "", width));
     });
     let loading = matches!(vm.model, ModelState::Loading) || matches!(vm.download, DownloadState::Running(_));

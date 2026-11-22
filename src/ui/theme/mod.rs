@@ -117,4 +117,12 @@ pub struct Geometry {
     pub sidebar_width: f32,
     /// Narrowest favorite chip; chips stretch to fill their row.
     pub chip_min_width: f32,
+    /// Initial window size; shrunk to fit the monitor on the first frame.
+    pub window_width: f32,
+    pub window_height: f32,
+    /// Smallest window that still shows every control unclipped.
+    pub window_min_width: f32,
+    pub window_min_height: f32,
+    /// Narrowest level meter when the action bar is tight.
+    pub meter_min_width: f32,
 }

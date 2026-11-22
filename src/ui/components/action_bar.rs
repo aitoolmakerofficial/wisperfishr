@@ -26,7 +26,11 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
         }
 
         let elapsed = vm.elapsed_secs(Instant::now());
-        level_meter::show(ui, theme, &vm.levels, elapsed, vm.recording(), theme.geometry.meter_width);
+        // The meter gives up width first when the window is narrow.
+        let g = &theme.geometry;
+        let spare = ui.available_width() - g.select_compact_width - ui.spacing().item_spacing.x * 2.0;
+        let width = spare.min(g.meter_width).max(g.meter_min_width);
+        level_meter::show(ui, theme, &vm.levels, elapsed, vm.recording(), width);
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let Some(settings) = &vm.settings else {

@@ -23,6 +23,18 @@ pub struct RustyfishApp {
     theme: UiTheme,
     /// Overrides the installed theme was built from.
     theme_colors: ThemeColors,
+    /// The window was checked against the monitor size (once, when the size is known).
+    fitted: bool,
+}
+
+/// Window size that fits `monitor` (logical points) with a margin for the taskbar and the
+/// title bar, never below `min`; `None` when `inner` already fits.
+pub fn fit_window(inner: egui::Vec2, monitor: egui::Vec2, min: egui::Vec2) -> Option<egui::Vec2> {
+    let room = monitor * 0.9;
+    if inner.x <= room.x && inner.y <= room.y {
+        return None;
+    }
+    Some(inner.min(room).max(min))
 }
 
 impl RustyfishApp {
@@ -30,7 +42,26 @@ impl RustyfishApp {
         let theme_colors = ThemeColors::default();
         let theme = UiTheme::new(&theme_colors);
         style::install(ctx, &theme);
-        Self { events, commands, vm: ViewModel::default(), theme, theme_colors }
+        Self { events, commands, vm: ViewModel::default(), theme, theme_colors, fitted: false }
+    }
+
+    /// At 150–200 % display scale the initial size may exceed the screen: shrink and recenter.
+    fn fit_to_monitor(&mut self, ctx: &egui::Context) {
+        if self.fitted {
+            return;
+        }
+        let (monitor, inner) = ctx.input(|i| (i.viewport().monitor_size, i.viewport().inner_rect));
+        let (Some(monitor), Some(inner)) = (monitor, inner) else {
+            return;
+        };
+        self.fitted = true;
+        let g = &self.theme.geometry;
+        let min = egui::vec2(g.window_min_width, g.window_min_height);
+        if let Some(size) = fit_window(inner.size(), monitor, min) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            let pos = ((monitor - size) / 2.0).max(egui::Vec2::ZERO);
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos.to_pos2()));
+        }
     }
 
     fn send_all(&self, out: Vec<Command>) {
@@ -59,6 +90,7 @@ impl eframe::App for RustyfishApp {
             self.vm.apply(ev);
         }
         self.sync_theme(ctx);
+        self.fit_to_monitor(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -88,5 +120,21 @@ impl eframe::App for RustyfishApp {
         self.send_all(out);
         // Keep metrics, the timer and notices fresh.
         ui.ctx().request_repaint_after(Duration::from_millis(500));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_shrinks_to_the_monitor_but_not_below_minimum() {
+        let min = egui::vec2(720.0, 520.0);
+        // 1920×1080 at 100 %: fits.
+        assert_eq!(fit_window(egui::vec2(940.0, 760.0), egui::vec2(1920.0, 1080.0), min), None);
+        // 1920×1080 at 200 % = 960×540 logical: height shrinks, but not below the minimum.
+        assert_eq!(fit_window(egui::vec2(940.0, 760.0), egui::vec2(960.0, 540.0), min), Some(egui::vec2(864.0, 520.0)));
+        // 1366×768 at 125 % = 1093×614 logical.
+        assert_eq!(fit_window(egui::vec2(940.0, 760.0), egui::vec2(1093.0, 614.0), min).map(|v| v.y.round()), Some(553.0));
     }
 }

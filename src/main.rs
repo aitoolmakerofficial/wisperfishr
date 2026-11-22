@@ -94,10 +94,12 @@ fn main() -> eframe::Result {
     }
     log::info!("rustyfish {} starting", core::version::VERSION);
 
+    let (size, min_size) = ui::window_sizes();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(format!("rustyfish {}", core::version::RELEASE))
-            .with_inner_size([940.0, 760.0]),
+            .with_inner_size(size)
+            .with_min_inner_size(min_size),
         ..Default::default()
     };
     eframe::run_native(

@@ -54,14 +54,7 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
     ui.separator();
     ui.horizontal(|ui| {
         let (g, p, t) = (&theme.geometry, &theme.palette, &theme.typography);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(g.icon, g.icon), Sense::hover());
-        icons::paint(ui.painter(), rect, Icon::Shield, p.success, g.icon_stroke);
-        let engine = match &vm.model {
-            ModelState::Ready { engine, .. } => format!("{} · {engine}", s.footer_local),
-            _ => s.footer_local.to_owned(),
-        };
-        ui.add(egui::Label::new(RichText::new(engine).size(t.caption).color(p.muted)).truncate());
-
+        // Right part first, so the engine name is cut to the space that is left, never over it.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(RichText::new(format!("v{}", crate::core::version::VERSION)).size(t.caption).color(p.faint));
             let binding = vm.settings.as_ref().map(|st| st.hotkey.binding.trim()).unwrap_or_default();
@@ -71,6 +64,17 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
                 kbd(ui, theme, &format_hotkey(binding));
                 ui.label(RichText::new(s.footer_hotkey).size(t.caption).color(p.muted));
             }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(g.icon, g.icon), Sense::hover());
+                icons::paint(ui.painter(), rect, Icon::Shield, p.success, g.icon_stroke);
+                let engine = match &vm.model {
+                    ModelState::Ready { engine, .. } => format!("{} · {engine}", s.footer_local),
+                    _ => s.footer_local.to_owned(),
+                };
+                let full = engine.clone();
+                ui.add(egui::Label::new(RichText::new(engine).size(t.caption).color(p.muted)).truncate())
+                    .on_hover_text(full);
+            });
         });
     });
 }
