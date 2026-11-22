@@ -14,20 +14,17 @@ pub fn show(ui: &mut egui::Ui, theme: &UiTheme, items: &[String]) -> Response {
     )
 }
 
-// The metrics are monospace and padded on the left to their widest usual value, so the row
-// keeps its width while the numbers change and nothing next to it moves.
-
-/// Whole percent, three digits wide: `  3%`, `100%` (process CPU is 0..=100).
+/// Whole percent, padded to `100%`.
 pub fn format_percent(v: f32) -> String {
     format!("{:>3.0}%", if v.is_finite() { v.max(0.0) } else { 0.0 })
 }
 
-/// Whole MiB, four digits wide: ` 910 MiB`.
+/// Whole MiB, padded to four digits.
 pub fn format_mib(v: f32) -> String {
     format!("{:>4.0} MiB", if v.is_finite() { v.max(0.0) } else { 0.0 })
 }
 
-/// Real-time factor with three decimals, five characters wide; `—` when unknown.
+/// Real-time factor with three decimals, `—` when unknown; padded to five characters.
 pub fn format_rtf(r: Option<f32>) -> String {
     r.filter(|r| r.is_finite()).map_or_else(|| format!("{:>5}", "—"), |r| format!("{r:>5.3}"))
 }

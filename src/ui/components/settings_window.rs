@@ -17,7 +17,6 @@ use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
 use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggle};
 
-/// Space across the sidebar line (egui's default); the scroll bar mirrors its gap.
 const SEPARATOR_SPACING: f32 = 6.0;
 
 /// Log levels accepted by `[logging] level`.
@@ -71,7 +70,7 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     }
 }
 
-/// The window's content in exactly `size`: header, body, footer. Returns `true` to close.
+/// Returns `true` to close.
 fn content(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, section: SettingsSection, size: egui::Vec2, out: &mut Vec<Command>) -> bool {
     let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
     let ss = &s.settings_window;
@@ -95,8 +94,6 @@ fn content(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, 
     });
     ui.separator();
 
-    // Footer first, from the bottom: note on the left, Done on the right. The body gets
-    // exactly the height that is left, so it never pushes the footer out of the window.
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         frame::footer_row(ui, g.control_default, |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(g.icon, g.icon), egui::Sense::hover());
@@ -108,7 +105,6 @@ fn content(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, 
                 }
             });
         });
-        // Air between the line and Done, close to the card margin below it.
         ui.add_space(sp.xs);
         ui.separator();
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -118,7 +114,6 @@ fn content(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, 
     close
 }
 
-/// Sidebar with the sections and the selected section in a scroll area, `ui`'s full height.
 fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, section: SettingsSection, size: egui::Vec2, out: &mut Vec<Command>) {
     let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
     let ss = &s.settings_window;
@@ -137,13 +132,8 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                 }
             }
         });
-        // Explicit spacing: the scroll bar's gap on the right is derived from it.
         ui.add(egui::Separator::default().spacing(SEPARATOR_SPACING));
         ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), body), egui::Layout::top_down(egui::Align::Min), |ui| {
-            // A solid bar with its own lane: the default floating bar is drawn over the content and
-            // sticks to the switches. Its gap to the content mirrors the sidebar line on the left
-            // (half of egui's 6 pt separator plus the item spacing). Always reserved, so the
-            // content keeps its width whether the section scrolls or not.
             let gap = SEPARATOR_SPACING / 2.0 + ui.spacing().item_spacing.x;
             ui.spacing_mut().scroll = egui::style::ScrollStyle { bar_inner_margin: gap, ..egui::style::ScrollStyle::solid() };
             egui::ScrollArea::vertical()
@@ -437,7 +427,6 @@ fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Settings
 
 fn widget(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
     let Some(st) = vm.settings.as_ref() else { return };
-    // The same flag as the widget button on the main screen; saved, so it survives a restart.
     let mut enabled = st.ui.widget.enabled;
     row(ui, theme, ss.widget_enabled, ss.widget_enabled_desc, |ui| {
         if toggle::switch(ui, theme, &mut enabled, ss.widget_enabled, true).changed() {
@@ -486,7 +475,6 @@ mod tests {
     use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
 
-    /// How far the window's content reaches below its `size`, for each section.
     fn overflow(size: egui::Vec2) -> f32 {
         let ctx = egui::Context::default();
         let theme = UiTheme::new(&ThemeColors::default()).for_settings();
@@ -495,7 +483,6 @@ mod tests {
         let mut vm = ViewModel::default();
         let mut worst = f32::MIN;
         for section in SettingsSection::ALL {
-            // The second pass sees the sizes egui remembered from the first one.
             for _ in 0..2 {
                 let input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0))),
@@ -508,7 +495,6 @@ mod tests {
                         worst = worst.max(ui.min_rect().bottom() - rect.bottom());
                     });
                 });
-                // No renderer here: drop the font texture updates.
                 frame_out.textures_delta.clear();
             }
         }
@@ -517,10 +503,8 @@ mod tests {
 
     #[test]
     fn footer_stays_inside_the_window() {
-        // Was about 6 pt over: the footer was reserved by a guess smaller than its real height.
         let theme = UiTheme::new(&ThemeColors::default());
         let (g, sp) = (theme.geometry, theme.spacing);
-        // Full size, and the size `show` gives it in the smallest main window.
         let room = |v: f32| v - 2.0 * (sp.xl + sp.lg);
         let smallest = egui::vec2(room(g.window_min_width), room(g.window_min_height));
         for size in [egui::vec2(g.settings_width, g.settings_height), smallest] {
