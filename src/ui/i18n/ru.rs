@@ -25,6 +25,8 @@ pub static STRINGS: Strings = Strings {
     status_finishing: "Обработка…",
     status_text_ready: "Текст готов",
     status_model_ready: "Модель загружена",
+    status_model_sleeping: "Модель выгружена",
+    status_model_sleeping_hint: "Память освобождена, модель загрузится при записи",
     status_downloading: "Скачивание модели…",
 
     transcript: "Транскрипция",
@@ -127,6 +129,11 @@ pub static STRINGS: Strings = Strings {
         log_level_desc: "Технический лог без текста и звука.",
         threads: "Потоки распознавания",
         threads_desc: "Изменение сразу перезагружает модель.",
+        unload_after: "Выгружать модель при простое",
+        unload_after_desc: "Освобождает память. Запись начинается сразу, текст появляется после загрузки модели (~2 с).",
+        never: "Никогда",
+        seconds_short: "с",
+        minutes_short: "мин",
         auto: "Авто",
 
         widget: "Виджет",

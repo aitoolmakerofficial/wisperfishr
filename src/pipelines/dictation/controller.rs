@@ -15,19 +15,24 @@ use crate::core::types::{ActiveDevice, Phrase, Settings};
 
 use super::devices;
 use super::session::Session;
-use super::stages::{self, RecIn, SegmenterParts, StageOut};
+use super::stages::{self, LoadStt, PostIn, RecIn, SegmenterParts, StageOut};
 use super::ProviderFactory;
 
 enum Inbox {
     Command(Command),
     Stage(StageOut),
     ModelsLoaded { result: Result<Engines, CoreError>, secs: f32 },
+    /// The recognizer finished loading the STT model after a wake.
+    SttWoke { result: Result<String, CoreError>, secs: f32 },
     /// Time to look for connected or disconnected input devices.
     DevicesTick,
 }
 
 /// How often input devices are listed while idle (cpal has no plug-in notifications).
 const DEVICE_POLL: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(2) };
+
+/// One second of `unload_after_secs`; short in tests.
+const SECOND: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(1) };
 
 struct Engines {
     stt: Box<dyn SttProvider>,
@@ -47,6 +52,10 @@ enum Models {
     NotLoaded,
     Loading,
     Ready,
+    /// STT unloaded after idle time; VAD, resampler and post-processing stay loaded.
+    Sleeping,
+    /// A recording started while sleeping; the recognizer is loading the STT model.
+    Waking,
     Failed,
 }
 
@@ -61,8 +70,12 @@ struct Controller {
     /// Resampler + VAD while idle; moved into the segmenter during a session.
     parts: Option<SegmenterParts>,
     session: Option<Session>,
-    /// Input of the long-lived recognizer thread (exists while models are loaded).
+    /// Input of the long-lived recognizer thread (exists while models are loaded and awake).
     recognizer: Option<Sender<RecIn>>,
+    /// Input of the post-processing thread; outlives the recognizer while sleeping.
+    post: Option<Sender<PostIn>>,
+    /// Since when the pipeline has been idle with the STT model loaded.
+    idle_since: Instant,
     transcript: String,
     /// A reload was requested while loading; run it when the current load finishes.
     reload_pending: bool,
@@ -111,6 +124,8 @@ pub fn spawn(
         parts: None,
         session: None,
         recognizer: None,
+        post: None,
+        idle_since: Instant::now(),
         transcript: String::new(),
         reload_pending: false,
         devices: Vec::new(),
@@ -133,8 +148,12 @@ impl Controller {
                 Inbox::Stage(StageOut::Phrase(p)) => self.on_phrase(p),
                 Inbox::Stage(StageOut::SessionEnded) => self.on_session_ended(),
                 Inbox::ModelsLoaded { result, secs } => self.on_models_loaded(result, secs),
+                Inbox::SttWoke { result, secs } => self.on_stt_woke(result, secs),
                 // During a session the device is fixed; changes show up after it ends.
-                Inbox::DevicesTick if self.state == State::Idle => self.refresh_devices(false),
+                Inbox::DevicesTick if self.state == State::Idle => {
+                    self.refresh_devices(false);
+                    self.sleep_when_idle();
+                }
                 Inbox::DevicesTick => {}
             }
         }
@@ -195,7 +214,10 @@ impl Controller {
         if self.state != State::Idle {
             return;
         }
-        if self.models != Models::Ready {
+        if self.models == Models::Sleeping {
+            self.wake();
+        }
+        if !matches!(self.models, Models::Ready | Models::Waking) {
             return self.error("models are not loaded");
         }
         let (Some(parts), Some(recognizer)) = (self.parts.take(), self.recognizer.clone()) else {
@@ -259,6 +281,7 @@ impl Controller {
             }
         }
         self.state = State::Idle;
+        self.idle_since = Instant::now();
         self.bus.publish(Event::SessionStopped { transcript: self.transcript.clone() });
         self.refresh_devices(false);
     }
@@ -273,6 +296,7 @@ impl Controller {
         }
         // Dropping the recognizer input ends the old recognizer and post-processing threads.
         self.recognizer = None;
+        self.post = None;
         self.parts = None;
         self.models = Models::Loading;
         self.bus.publish(Event::ModelsLoading);
@@ -309,15 +333,7 @@ impl Controller {
         }
         let engines = match result {
             Ok(e) => e,
-            Err(e) => {
-                self.models = Models::Failed;
-                let jobs = self.settings.missing_downloads();
-                self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: !jobs.is_empty() });
-                if !jobs.is_empty() {
-                    self.bus.publish(Event::DownloadOffer(jobs));
-                }
-                return;
-            }
+            Err(e) => return self.load_failed(e),
         };
         let mut engine = engines.stt.name().to_owned();
         if !engines.chain.is_empty() {
@@ -328,8 +344,10 @@ impl Controller {
         let (post_tx, post_rx) = mpsc::channel();
         let (out_tx, out_rx) = mpsc::channel();
 
-        let spawned = stages::spawn_postprocess(engines.chain, post_rx, out_tx)
-            .and_then(|_| stages::spawn_recognizer(engines.stt, rec_rx, post_tx, self.bus.clone()));
+        let stt = engines.stt;
+        let spawned = stages::spawn_postprocess(engines.chain, post_rx, out_tx).and_then(|_| {
+            stages::spawn_recognizer(Box::new(move || Ok(stt)), |_, _| {}, rec_rx, post_tx.clone(), self.bus.clone())
+        });
         if let Err(e) = spawned {
             self.models = Models::Failed;
             self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
@@ -351,22 +369,86 @@ impl Controller {
         }
 
         self.recognizer = Some(rec_tx);
+        self.post = Some(post_tx);
         self.parts = Some(((self.factory.resampler)(), engines.vad));
         self.models = Models::Ready;
+        self.idle_since = Instant::now();
         self.bus.publish(Event::ModelsReady { engine, load_secs: secs });
     }
 
+    fn load_failed(&mut self, e: CoreError) {
+        self.models = Models::Failed;
+        let jobs = self.settings.missing_downloads();
+        self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: !jobs.is_empty() });
+        if !jobs.is_empty() {
+            self.bus.publish(Event::DownloadOffer(jobs));
+        }
+    }
+
+    /// Unloads the STT model once the pipeline has been idle for `unload_after_secs`.
+    /// Dropping the recognizer input ends its thread, which frees the model.
+    fn sleep_when_idle(&mut self) {
+        let secs = self.settings.stt.unload_after_secs;
+        if secs == 0 || self.models != Models::Ready || self.idle_since.elapsed() < SECOND * secs {
+            return;
+        }
+        self.recognizer = None;
+        self.models = Models::Sleeping;
+        self.bus.publish(Event::ModelsSleeping);
+    }
+
+    /// Starts a recognizer that loads the STT model. The session starts right away; its
+    /// segments wait in the recognizer input until the model is loaded.
+    fn wake(&mut self) {
+        let Some(post) = self.post.clone() else {
+            self.models = Models::NotLoaded;
+            return;
+        };
+        let (make, settings, inbox) = (self.factory.stt.clone(), self.settings.clone(), self.inbox.clone());
+        let load: LoadStt = Box::new(move || make(&settings));
+        let report = move |result, secs| {
+            let _ = inbox.send(Inbox::SttWoke { result, secs });
+        };
+        let (rec_tx, rec_rx) = mpsc::channel();
+        match stages::spawn_recognizer(load, report, rec_rx, post, self.bus.clone()) {
+            Ok(_) => {
+                self.recognizer = Some(rec_tx);
+                self.models = Models::Waking;
+                self.bus.publish(Event::ModelsWaking);
+            }
+            Err(e) => self.error(e.to_string()),
+        }
+    }
+
+    fn on_stt_woke(&mut self, result: Result<String, CoreError>, secs: f32) {
+        if self.models != Models::Waking {
+            return;
+        }
+        match result {
+            Ok(engine) => {
+                self.models = Models::Ready;
+                self.idle_since = Instant::now();
+                self.bus.publish(Event::ModelsReady { engine, load_secs: secs });
+            }
+            Err(e) => {
+                self.recognizer = None;
+                self.load_failed(e);
+                self.stop();
+            }
+        }
+    }
+
     fn apply_settings(&mut self, new: Settings) {
-        let reload = new.stt != self.settings.stt
-            || new.vad != self.settings.vad
-            || new.postprocess != self.settings.postprocess;
+        let stt_changed = !new.stt.same_model(&self.settings.stt);
+        let rest_changed = new.vad != self.settings.vad || new.postprocess != self.settings.postprocess;
         let capture_changed = new.capture != self.settings.capture;
         self.settings = new;
         self.bus.publish(Event::SettingsChanged(self.settings.clone()));
         if capture_changed && self.state == State::Idle {
             self.refresh_devices(false);
         }
-        if reload {
+        // A sleeping model loads with the new STT settings when it wakes.
+        if rest_changed || (stt_changed && self.models != Models::Sleeping) {
             self.reload_models();
         }
     }

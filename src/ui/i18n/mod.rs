@@ -98,6 +98,8 @@ pub struct Strings {
     pub status_finishing: &'static str,
     pub status_text_ready: &'static str,
     pub status_model_ready: &'static str,
+    pub status_model_sleeping: &'static str,
+    pub status_model_sleeping_hint: &'static str,
     pub status_downloading: &'static str,
 
     // Transcript
@@ -207,6 +209,11 @@ pub struct SettingsStrings {
     pub log_level_desc: &'static str,
     pub threads: &'static str,
     pub threads_desc: &'static str,
+    pub unload_after: &'static str,
+    pub unload_after_desc: &'static str,
+    pub never: &'static str,
+    pub seconds_short: &'static str,
+    pub minutes_short: &'static str,
     pub auto: &'static str,
 
     pub widget: &'static str,

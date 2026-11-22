@@ -31,11 +31,13 @@ pub enum Icon {
     StarFilled,
     /// The floating widget: a small pill window.
     Widget,
+    /// The STT model is unloaded: a crescent moon with a "z".
+    Sleep,
 }
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 20] = [
+    pub const ALL: [Icon; 21] = [
         Icon::Logo,
         Icon::Mic,
         Icon::Stop,
@@ -56,6 +58,7 @@ impl Icon {
         Icon::Star,
         Icon::StarFilled,
         Icon::Widget,
+        Icon::Sleep,
     ];
 }
 
@@ -209,6 +212,12 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
             }
             v.push(closed(&pts));
             v
+        }
+        Icon::Sleep => {
+            // Outer circle (6.5, 9.5) r 5.5 cut by (9, 7) r 4; they meet at -91.5° and 1.5°.
+            let mut moon = g.arc(6.5, 9.5, 5.5, 1.5_f32.to_radians(), 268.5_f32.to_radians());
+            moon.extend(g.arc(9.0, 7.0, 4.0, 228.5_f32.to_radians(), 41.5_f32.to_radians()));
+            vec![Shape::closed_line(moon, s), line(&[(11.0, 1.5), (14.5, 1.5), (11.0, 5.0), (14.5, 5.0)])]
         }
         Icon::Check => vec![line(&[(3.0, 8.5), (6.5, 12.0), (13.0, 4.5)])],
         Icon::Alert => vec![ring(8.0, 8.0, 6.5), line(&[(8.0, 4.5), (8.0, 9.0)]), dot(8.0, 11.5, 0.9)],

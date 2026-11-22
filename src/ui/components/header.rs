@@ -16,7 +16,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
         let (rect, _) = ui.allocate_exact_size(egui::vec2(g.control_default, g.control_default), Sense::hover());
         ui.painter().rect(rect, corner(g.radius_control), p.accent_soft, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
         let logo = egui::Rect::from_center_size(rect.center(), egui::vec2(g.icon * 1.5, g.icon * 1.5));
-        icons::paint(ui.painter(), logo, Icon::Logo, p.accent, g.icon_stroke);
+        icons::paint(ui.painter(), logo, mark_icon(vm), p.accent, g.icon_stroke);
 
         ui.add_space(sp.xs);
         ui.vertical(|ui| {
@@ -30,7 +30,14 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
                 vm.settings_window = Some(SettingsSection::General);
             }
             let (tone, text, hint) = match &vm.model {
-                ModelState::NotLoaded | ModelState::Loading => (Tone::Busy, s.status_models_loading.to_owned(), None),
+                ModelState::NotLoaded | ModelState::Loading | ModelState::Waking { .. } => {
+                    (Tone::Busy, s.status_models_loading.to_owned(), None)
+                }
+                ModelState::Sleeping { engine } => (
+                    Tone::Ready,
+                    s.status_model_sleeping.to_owned(),
+                    Some(format!("{}: {engine}", s.status_model_sleeping_hint)),
+                ),
                 ModelState::Failed { error, files_missing } => {
                     let label = if *files_missing { s.status_models_missing } else { s.status_models_failed };
                     (Tone::Error, label.to_owned(), Some(error.clone()))
@@ -47,6 +54,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
             }
         });
     });
+}
+
+/// The app mark, or a sleep sign while the STT model is unloaded.
+pub fn mark_icon(vm: &ViewModel) -> Icon {
+    if vm.models_sleeping() { Icon::Sleep } else { Icon::Logo }
 }
 
 /// `parakeet-tdt-0.6b-v3 (int8, sherpa-onnx, CPU)` → `parakeet-tdt-0.6b-v3`.

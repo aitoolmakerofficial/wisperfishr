@@ -7,8 +7,10 @@
 use std::io;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use crate::core::bus::EventBus;
+use crate::core::error::CoreError;
 use crate::core::events::Event;
 use crate::core::interfaces::{
     CaptureMsg, PostProcessProvider, ResamplerProvider, SttProvider, VadProvider,
@@ -117,14 +119,35 @@ fn drain(vad: &mut dyn VadProvider, out: &Sender<RecIn>) {
     }
 }
 
-/// Long-lived recognizer: lives as long as the loaded model (until its input is dropped).
+pub(super) type LoadStt = Box<dyn FnOnce() -> Result<Box<dyn SttProvider>, CoreError> + Send>;
+
+/// Long-lived recognizer: loads the model, reports the engine name or the error, then lives
+/// until its input is dropped. Segments queued during loading wait in the input channel.
+/// Without a model it only passes end markers on, so sessions still end.
 pub(super) fn spawn_recognizer(
-    stt: Box<dyn SttProvider>,
+    load: LoadStt,
+    loaded: impl FnOnce(Result<String, CoreError>, f32) + Send + 'static,
     input: Receiver<RecIn>,
     out: Sender<PostIn>,
     bus: EventBus,
 ) -> io::Result<JoinHandle<()>> {
     thread::Builder::new().name("recognizer".into()).spawn(move || {
+        let t = Instant::now();
+        let stt = match load() {
+            Ok(stt) => {
+                loaded(Ok(stt.name().to_owned()), t.elapsed().as_secs_f32());
+                stt
+            }
+            Err(e) => {
+                loaded(Err(e), t.elapsed().as_secs_f32());
+                for msg in input {
+                    if let RecIn::End = msg {
+                        let _ = out.send(PostIn::End);
+                    }
+                }
+                return;
+            }
+        };
         for msg in input {
             match msg {
                 RecIn::Segment(seg) => match stt.transcribe(&seg) {

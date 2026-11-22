@@ -29,6 +29,10 @@ pub enum Event {
     /// Loading failed. `files_missing`: model files are absent (a download can fix it),
     /// otherwise the files exist but did not load.
     ModelsFailed { error: String, files_missing: bool },
+    /// The STT model was unloaded after idle time; the next recording loads it again.
+    ModelsSleeping,
+    /// A recording woke the STT model; `ModelsReady` follows once it is loaded.
+    ModelsWaking,
     /// Model files are missing; the UI asks the user before anything is downloaded.
     DownloadOffer(Vec<DownloadJob>),
     /// The user confirmed; the downloader listener starts.

@@ -41,6 +41,16 @@ pub fn thread_options(cores: usize, auto: &str) -> Vec<(u32, String)> {
     std::iter::once((0, auto.to_owned())).chain((1..=cores).map(|n| (n, n.to_string()))).collect()
 }
 
+/// Idle-unload choices in seconds: 0 (never), then from 5 seconds to 1 minute.
+pub fn unload_options(ss: &SettingsStrings) -> Vec<(u32, String)> {
+    let label = |secs: u32| match secs {
+        0 => ss.never.to_owned(),
+        s if s < 60 => format!("{s} {}", ss.seconds_short),
+        s => format!("{} {}", s / 60, ss.minutes_short),
+    };
+    [0, 5, 10, 20, 30, 60].into_iter().map(|s| (s, label(s))).collect()
+}
+
 /// Label of `value` among `options`, or the raw value when it is not listed.
 fn shown<T: PartialEq + ToString>(options: &[(T, String)], value: &T) -> String {
     options.iter().find(|(v, _)| v == value).map_or_else(|| value.to_string(), |(_, l)| l.clone())
@@ -407,6 +417,16 @@ fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsS
         ui.add_space(theme.spacing.sm);
         ui.label(RichText::new(error).size(theme.typography.caption).color(theme.palette.danger));
     }
+    let Some(st) = vm.settings.as_ref() else { return };
+    ui.add_space(theme.spacing.md);
+    let options = unload_options(ss);
+    let mut unload = st.stt.unload_after_secs;
+    let label = shown(&options, &unload);
+    row(ui, theme, ss.unload_after, ss.unload_after_desc, |ui| {
+        if select::show(ui, theme, "unload_after", &mut unload, &options, &label, theme.geometry.select_width).changed() {
+            out.extend(vm.change_settings(|s| s.stt.unload_after_secs = unload));
+        }
+    });
 }
 
 fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {

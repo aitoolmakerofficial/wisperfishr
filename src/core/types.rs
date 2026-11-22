@@ -236,6 +236,8 @@ pub struct SttSettings {
     pub model_dir: PathBuf,
     /// 0 = logical cores / 2 (at least 1).
     pub num_threads: u32,
+    /// Unload the model after this many idle seconds; 0 = keep it loaded.
+    pub unload_after_secs: u32,
 }
 
 impl SttSettings {
@@ -245,6 +247,11 @@ impl SttSettings {
         }
         let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
         (cores / 2).max(1) as i32
+    }
+
+    /// Same model and engine options: changing only the unload delay needs no reload.
+    pub fn same_model(&self, other: &Self) -> bool {
+        self.provider == other.provider && self.model_dir == other.model_dir && self.num_threads == other.num_threads
     }
 }
 
@@ -318,6 +325,7 @@ impl Default for Settings {
                 provider: "parakeet".into(),
                 model_dir: PathBuf::from("models/parakeet-tdt-0.6b-v3-int8"),
                 num_threads: 0,
+                unload_after_secs: 0,
             },
             vad: VadSettings {
                 provider: "silero".into(),
