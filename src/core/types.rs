@@ -90,6 +90,28 @@ pub struct Settings {
     pub clipboard: ClipboardSettings,
     pub hotkey: HotkeySettings,
     pub models: ModelsSettings,
+    pub sound_cues: SoundCuesSettings,
+    pub logging: LoggingSettings,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SoundCuesSettings {
+    pub enabled: bool,
+    /// "synth" now; "wav_files" later.
+    pub provider: String,
+    /// Tick after the transcript was copied.
+    pub on_copied: bool,
+    pub on_error: bool,
+    /// 0.0 ..= 1.0
+    pub volume: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoggingSettings {
+    /// Log file path; empty = no file log. Never contains transcript text or audio (Art. 8.1).
+    pub path: PathBuf,
+    /// "error", "warn", "info", "debug".
+    pub level: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -206,6 +228,14 @@ impl Default for Settings {
                     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
                         .into(),
             },
+            sound_cues: SoundCuesSettings {
+                enabled: true,
+                provider: "synth".into(),
+                on_copied: true,
+                on_error: true,
+                volume: 0.3,
+            },
+            logging: LoggingSettings { path: PathBuf::from("rustyfish.log"), level: "info".into() },
         }
     }
 }

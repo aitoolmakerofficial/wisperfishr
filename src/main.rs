@@ -60,27 +60,33 @@ fn wire(
     let (commands, command_rx) = CommandSender::channel();
 
     // Reactions (Art. 4.4).
+    bus.spawn_listener(Box::new(features::logging::EventLogListener), commands.clone())?;
     bus.spawn_listener(Box::new(features::clipboard::AutoCopyListener::system()), commands.clone())?;
     bus.spawn_listener(Box::new(features::hotkey::HotkeyBinder::new()), commands.clone())?;
     bus.spawn_listener(Box::new(features::models::ModelDownloader), commands.clone())?;
     bus.spawn_listener(Box::new(SettingsSaver::new(store, settings.clone())), commands.clone())?;
+    bus.spawn_listener(Box::new(features::sound_cues::SynthCueListener::new()), commands.clone())?;
 
     // Sources.
     features::metrics::spawn(bus.clone(), Duration::from_millis(500))?;
     dictation::spawn(settings, provider_factory(), bus.clone(), command_rx)?;
 
     if let Some(e) = load_error {
-        bus.publish(Event::Error(format!("{e}; using default settings")));
+        bus.publish(Event::Error(e));
     }
     Ok(ui::RustyfishApp::new(ui_events, commands))
 }
 
 fn main() -> eframe::Result {
     let store = TomlProvider::new(config_path());
-    let (settings, load_error) = match store.load() {
+    let (settings, mut load_error) = match store.load() {
         Ok(s) => (s, None),
-        Err(e) => (Settings::default(), Some(e.to_string())),
+        Err(e) => (Settings::default(), Some(format!("{e}; using default settings"))),
     };
+    if let Err(e) = features::logging::init(&settings.logging) {
+        load_error.get_or_insert(e);
+    }
+    log::info!("rustyfish {} starting", env!("CARGO_PKG_VERSION"));
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

@@ -121,3 +121,20 @@ mod tests {
         assert!(bind("  ", || {}).unwrap().is_none());
     }
 }
+
+#[cfg(all(test, windows))]
+mod system_tests {
+    /// Diagnostic: which bindings can be registered on this machine right now.
+    #[test]
+    #[ignore = "touches system-wide hotkeys"]
+    fn probe_bindings() {
+        for b in ["Ctrl+Shift+Space", "Ctrl+Alt+Space", "Ctrl+Shift+F9", "F13"] {
+            let r = super::bind(b, || {});
+            println!("PROBE {b}: {}", match &r {
+                Ok(Some(_)) => "free".to_owned(),
+                Ok(None) => "off".to_owned(),
+                Err(e) => e.clone(),
+            });
+        }
+    }
+}

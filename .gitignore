@@ -2,3 +2,4 @@
 /config.toml
 /models/
 *.part
+*.log

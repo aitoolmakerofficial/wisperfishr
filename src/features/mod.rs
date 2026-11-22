@@ -3,10 +3,12 @@
 pub mod capture;
 pub mod clipboard;
 pub mod hotkey;
+pub mod logging;
 pub mod metrics;
 pub mod models;
 pub mod postprocess;
 pub mod preprocess;
 pub mod settings;
+pub mod sound_cues;
 pub mod stt;
 pub mod vad;
