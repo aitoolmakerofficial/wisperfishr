@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-22
+
 ### Changed
 - Architecture refactor per the constitution: `core/` (all interfaces), feature providers,
   `pipelines/dictation` as the single command entry point, event bus with listeners,
