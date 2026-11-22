@@ -56,7 +56,7 @@ pub static STRINGS: Strings = Strings {
     metric_rtf: "RTF",
     metrics_hint: "CPU usage is measured across all logical cores. RTF = processing time ÷ speech duration; below 1 means faster than real time.",
 
-    download_title: "Model files missing",
+    download_title: "Model files not found",
     download_question: "These files aren't on your device. Download them now?",
     download_network_note: "RustyFish only connects to the internet to download these files.",
     download_or_cancel: "Alternatively, select Cancel and specify the paths to your own files in Settings.",
@@ -86,7 +86,7 @@ pub static STRINGS: Strings = Strings {
         clipboard: "Could not copy the text to the clipboard. See the log for details.",
         hotkey_invalid: "The keyboard shortcut “{0}” isn't valid.",
         hotkey_taken: "The keyboard shortcut {0} is already in use or isn't supported.",
-        hotkey_unsupported: "Global hotkeys work only on Windows.",
+        hotkey_unsupported: "Global keyboard shortcuts work only on Windows.",
         io: "A system I/O error occurred. See the log for details.",
     },
 
@@ -143,7 +143,7 @@ pub static STRINGS: Strings = Strings {
         load: "Load",
         busy_hint: "Unavailable during recording.",
 
-        hotkeys: "Hotkeys",
+        hotkeys: "Keyboard shortcuts",
         hotkeys_desc: "The global keyboard shortcut also works when the window is minimized.",
         hotkey: "Start / stop recording",
         hotkey_desc: "For example, Ctrl+Shift+Space or F9. Leave blank to disable.",

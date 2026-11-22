@@ -56,7 +56,7 @@ pub static STRINGS: Strings = Strings {
     metric_rtf: "RTF",
     metrics_hint: "Využitie CPU je vyjadrené ako podiel všetkých logických jadier v %. RTF = čas spracovania ÷ dĺžka reči; hodnota pod 1 znamená spracovanie rýchlejšie ako v reálnom čase.",
 
-    download_title: "Chýbajú súbory modelu",
+    download_title: "Súbory modelu sa nenašli",
     download_question: "Potrebné súbory nie sú vo vašom zariadení. Chcete ich teraz stiahnuť?",
     download_network_note: "RustyFish sa k internetu pripája iba pri sťahovaní týchto súborov.",
     download_or_cancel: "Prípadne zvoľte „Zrušiť“ a v nastaveniach zadajte cesty k vlastným súborom.",

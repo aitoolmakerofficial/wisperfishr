@@ -86,7 +86,7 @@ pub static STRINGS: Strings = Strings {
         clipboard: "Не удалось скопировать текст в буфер обмена. Подробности — в журнале.",
         hotkey_invalid: "Недопустимое сочетание клавиш: «{0}».",
         hotkey_taken: "Сочетание {0} уже занято другой программой или запрещено.",
-        hotkey_unsupported: "Глобальные горячие клавиши работают только в Windows.",
+        hotkey_unsupported: "Глобальные сочетания клавиш работают только в Windows.",
         io: "Системная ошибка ввода-вывода. Подробности — в журнале.",
     },
 
@@ -128,7 +128,7 @@ pub static STRINGS: Strings = Strings {
         no_favorite: "Не выбран",
         not_connected: "не подключён",
         device_using: "Используется:",
-        device_tag_favorite: "предпочтительный",
+        device_tag_favorite: "предпочитаемый",
         device_tag_current: "текущий",
         device_system_default: "Используется микрофон по умолчанию.",
         device_favorite_missing: "Предпочитаемый микрофон не подключён.",

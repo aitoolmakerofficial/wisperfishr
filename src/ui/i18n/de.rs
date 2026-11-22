@@ -56,7 +56,7 @@ pub static STRINGS: Strings = Strings {
     metric_rtf: "RTF",
     metrics_hint: "Die CPU-Auslastung bezieht sich auf alle logischen Prozessorkerne. RTF = Verarbeitungszeit ÷ Sprechdauer; Werte unter 1 sind schneller als Echtzeit.",
 
-    download_title: "Modelldateien fehlen",
+    download_title: "Modelldateien nicht gefunden",
     download_question: "Diese Dateien sind auf Ihrem Gerät nicht vorhanden. Möchten Sie sie jetzt herunterladen?",
     download_network_note: "RustyFish stellt nur zum Herunterladen dieser Dateien eine Internetverbindung her.",
     download_or_cancel: "Alternativ können Sie abbrechen und unter „Einstellungen“ die Pfade zu Ihren eigenen Dateien angeben.",
@@ -84,8 +84,8 @@ pub static STRINGS: Strings = Strings {
         download: "Die Modelldateien konnten nicht heruntergeladen werden. Prüfen Sie Ihre Internetverbindung. Einzelheiten finden Sie im Protokoll.",
         download_incomplete: "Die Datei {0} wurde nicht vollständig heruntergeladen.",
         clipboard: "Der Text konnte nicht in die Zwischenablage kopiert werden. Einzelheiten finden Sie im Protokoll.",
-        hotkey_invalid: "Die Tastenkombination „{0}“ ist ungültig.",
-        hotkey_taken: "Die Tastenkombination {0} ist bereits belegt oder wird nicht unterstützt.",
+        hotkey_invalid: "Das Tastenkürzel „{0}“ ist ungültig.",
+        hotkey_taken: "Das Tastenkürzel {0} ist bereits belegt oder wird nicht unterstützt.",
         hotkey_unsupported: "Globale Tastenkürzel funktionieren nur unter Windows.",
         io: "Ein Systemfehler bei der Ein- oder Ausgabe ist aufgetreten. Einzelheiten finden Sie im Protokoll.",
     },
@@ -143,7 +143,7 @@ pub static STRINGS: Strings = Strings {
         load: "Laden",
         busy_hint: "Während der Aufnahme nicht verfügbar.",
 
-        hotkeys: "Tastenkombinationen",
+        hotkeys: "Tastenkürzel",
         hotkeys_desc: "Das globale Tastenkürzel funktioniert auch bei minimiertem Fenster.",
         hotkey: "Aufnahme starten / stoppen",
         hotkey_desc: "Zum Beispiel Ctrl+Shift+Space oder F9. Leer lassen, um die Funktion zu deaktivieren.",
