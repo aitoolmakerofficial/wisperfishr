@@ -24,9 +24,6 @@ pub enum CoreError {
     #[error("speech recognition failed: {0}")]
     Stt(String),
 
-    #[error("clipboard error: {0}")]
-    Clipboard(String),
-
     #[error("download failed: {0}")]
     Download(String),
 

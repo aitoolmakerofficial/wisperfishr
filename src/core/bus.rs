@@ -56,6 +56,7 @@ impl EventBus {
         });
     }
 
+    #[cfg(test)]
     pub fn subscriber_count(&self) -> usize {
         self.lock().len()
     }
@@ -115,9 +116,9 @@ mod tests {
         let bus = EventBus::new();
         let a = bus.subscribe();
         let b = bus.subscribe();
-        bus.publish(Event::Copied);
-        assert_eq!(a.try_recv(), Ok(Event::Copied));
-        assert_eq!(b.try_recv(), Ok(Event::Copied));
+        bus.publish(Event::TranscriptCleared);
+        assert_eq!(a.try_recv(), Ok(Event::TranscriptCleared));
+        assert_eq!(b.try_recv(), Ok(Event::TranscriptCleared));
     }
 
     #[test]
@@ -140,8 +141,8 @@ mod tests {
         let _rx = bus.subscribe_with_waker(move || {
             h.fetch_add(1, Ordering::SeqCst);
         });
-        bus.publish(Event::Copied);
-        bus.publish(Event::Copied);
+        bus.publish(Event::TranscriptCleared);
+        bus.publish(Event::TranscriptCleared);
         assert_eq!(hits.load(Ordering::SeqCst), 2);
     }
 
@@ -151,7 +152,7 @@ mod tests {
             "echo"
         }
         fn on_event(&mut self, event: &Event, ctx: &ListenerContext) {
-            if *event == Event::Copied {
+            if *event == Event::TranscriptCleared {
                 ctx.commands.send(Command::Clear);
             }
         }
@@ -162,7 +163,7 @@ mod tests {
         let bus = EventBus::new();
         let (cmd_tx, cmd_rx) = CommandSender::channel();
         bus.spawn_listener(Box::new(Echo), cmd_tx).unwrap();
-        bus.publish(Event::Copied);
+        bus.publish(Event::TranscriptCleared);
         assert_eq!(cmd_rx.recv_timeout(Duration::from_secs(2)), Ok(Command::Clear));
     }
 }

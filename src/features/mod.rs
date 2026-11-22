@@ -4,6 +4,7 @@ pub mod capture;
 pub mod hotkey;
 pub mod metrics;
 pub mod models;
+pub mod postprocess;
 pub mod preprocess;
 pub mod settings;
 pub mod stt;

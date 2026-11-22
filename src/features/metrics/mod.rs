@@ -11,7 +11,6 @@ use crate::core::events::Event;
 pub use self::sysinfo::SysinfoProvider;
 
 /// Sample every `interval` and publish to the bus. Runs for the life of the process.
-#[allow(dead_code)] // wired in plan step 3
 pub fn spawn(bus: EventBus, interval: Duration) -> std::io::Result<()> {
     thread::Builder::new().name("metrics".into()).spawn(move || {
         let mut provider = SysinfoProvider::new();

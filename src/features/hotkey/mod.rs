@@ -1,7 +1,10 @@
 //! System-wide start/stop hotkey (works when the window is not focused).
 
+mod binder;
 #[cfg(windows)]
 mod win32;
+
+pub use binder::HotkeyBinder;
 
 /// Keeps the hotkey registered while alive.
 pub struct Registration {

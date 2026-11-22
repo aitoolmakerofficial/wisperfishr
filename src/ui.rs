@@ -1,19 +1,15 @@
-//! egui window: record / stop, live transcript, language, model path, metrics.
+//! egui window. Sends `Command`s, renders state built from `Event`s.
+//! TEMPORARY (plan step 3): one file, auto-copy still here. Split in steps 4–5.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 use eframe::egui;
 
-use crate::core::interfaces::CaptureProvider;
-use crate::core::types::{rtf, DownloadJob, MetricsSnapshot, Settings};
-use crate::features::capture;
-use crate::features::hotkey;
-use crate::features::metrics::SysinfoProvider;
-use crate::features::models::{self, Progress};
-use crate::features::settings::TomlProvider;
-use crate::pipeline::{self, Command, Event, Worker};
+use crate::core::bus::CommandSender;
+use crate::core::events::{Command, Event};
+use crate::core::types::{rtf, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
 
 const LANGUAGES: &[(&str, &str)] = &[
     ("en", "English"),
@@ -32,23 +28,26 @@ enum ModelState {
     Failed(String),
 }
 
-enum DownloadState {
+enum DownloadUi {
+    Hidden,
+    Offer(Vec<DownloadJob>),
+    Running(String),
+}
+
+enum SessionUi {
     Idle,
-    /// Waiting for the user to confirm.
-    Asking(Vec<DownloadJob>),
-    Running { rx: Receiver<Progress>, line: String },
+    Recording(CaptureInfo),
+    Finishing,
 }
 
 pub struct RustyfishApp {
-    cfg: Settings,
-    store: TomlProvider,
-    worker: Worker,
-    model: ModelState,
-    download: DownloadState,
+    events: Receiver<Event>,
+    commands: CommandSender,
 
-    capture: Option<Box<dyn CaptureProvider>>,
-    /// Stop pressed; waiting for the worker to transcribe the tail.
-    finishing: bool,
+    settings: Option<Settings>,
+    model: ModelState,
+    download: DownloadUi,
+    session: SessionUi,
     speech: bool,
 
     transcript: String,
@@ -57,230 +56,155 @@ pub struct RustyfishApp {
     last_rtf: Option<f32>,
 
     devices: Vec<String>,
+    hotkey_active: bool,
+    hotkey_status: String,
+    hotkey_edit: String,
     model_dir_edit: String,
     vad_edit: String,
 
-    monitor: SysinfoProvider,
-    snapshot: MetricsSnapshot,
-    last_sample: Instant,
-
+    metrics: MetricsSnapshot,
     status: String,
-
-    ctx: egui::Context,
-    hotkey_tx: Sender<()>,
-    hotkey_rx: Receiver<()>,
-    hotkey_reg: Option<hotkey::Registration>,
-    hotkey_edit: String,
-    hotkey_status: String,
     clipboard: Option<arboard::Clipboard>,
 }
 
 impl RustyfishApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, cfg: Settings, store: TomlProvider) -> Self {
-        let ctx = cc.egui_ctx.clone();
-        let worker = pipeline::spawn(move || ctx.request_repaint());
-        let (hotkey_tx, hotkey_rx) = mpsc::channel();
-        let mut app = Self {
-            ctx: cc.egui_ctx.clone(),
-            hotkey_tx,
-            hotkey_rx,
-            hotkey_reg: None,
-            hotkey_edit: cfg.hotkey.binding.clone(),
-            hotkey_status: String::new(),
-            clipboard: None,
-            model_dir_edit: cfg.stt.model_dir.display().to_string(),
-            vad_edit: cfg.vad.model.display().to_string(),
-            cfg,
-            store,
-            worker,
+    pub fn new(events: Receiver<Event>, commands: CommandSender) -> Self {
+        Self {
+            events,
+            commands,
+            settings: None,
             model: ModelState::NotLoaded,
-            download: DownloadState::Idle,
-            capture: None,
-            finishing: false,
+            download: DownloadUi::Hidden,
+            session: SessionUi::Idle,
             speech: false,
             transcript: String::new(),
             audio_secs: 0.0,
             decode_secs: 0.0,
             last_rtf: None,
-            devices: capture::input_device_names(),
-            monitor: SysinfoProvider::new(),
-            snapshot: MetricsSnapshot::default(),
-            last_sample: Instant::now(),
+            devices: Vec::new(),
+            hotkey_active: false,
+            hotkey_status: String::new(),
+            hotkey_edit: String::new(),
+            model_dir_edit: String::new(),
+            vad_edit: String::new(),
+            metrics: MetricsSnapshot::default(),
             status: String::new(),
-        };
-        app.apply_hotkey();
-        app.load_or_ask();
-        app
-    }
-
-    /// (Re)register the global hotkey from `cfg.hotkey`.
-    fn apply_hotkey(&mut self) {
-        self.hotkey_reg = None; // unregister the old one first
-        let ctx = self.ctx.clone();
-        let tx = self.hotkey_tx.clone();
-        match hotkey::bind(&self.cfg.hotkey.binding, move || {
-            let _ = tx.send(());
-            ctx.request_repaint();
-        }) {
-            Ok(Some(reg)) => {
-                self.hotkey_reg = Some(reg);
-                self.hotkey_status = "active".into();
-            }
-            Ok(None) => self.hotkey_status = "off".into(),
-            Err(e) => self.hotkey_status = e,
+            clipboard: None,
         }
     }
 
-    fn toggle_recording(&mut self) {
-        if self.recording() {
-            self.stop();
-        } else if matches!(self.model, ModelState::Ready { .. }) && !self.finishing {
-            self.start();
-        }
+    fn send(&self, cmd: Command) {
+        self.commands.send(cmd);
     }
 
-    fn clear_transcript(&mut self) {
-        self.transcript.clear();
-        self.audio_secs = 0.0;
-        self.decode_secs = 0.0;
-        self.last_rtf = None;
-    }
-
-    fn load_or_ask(&mut self) {
-        let jobs = self.cfg.missing_downloads();
-        if jobs.is_empty() {
-            self.model = ModelState::Loading;
-            let _ = self.worker.commands.send(Command::Load(self.cfg.clone()));
-        } else {
-            self.model = ModelState::NotLoaded;
-            self.download = DownloadState::Asking(jobs);
-        }
-    }
-
-    fn save_cfg(&mut self) {
-        if let Err(e) = self.store.save(&self.cfg) {
-            self.status = format!("could not save config: {e}");
+    /// Change settings through the controller (Art. 7.2).
+    fn apply(&self, change: impl FnOnce(&mut Settings)) {
+        if let Some(s) = &self.settings {
+            let mut s = s.clone();
+            change(&mut s);
+            self.send(Command::ApplySettings(s));
         }
     }
 
     fn recording(&self) -> bool {
-        self.capture.is_some()
+        matches!(self.session, SessionUi::Recording(_))
     }
 
-    fn start(&mut self) {
-        if self.cfg.ui.clear_on_start {
-            self.clear_transcript();
-        }
-        let (tx, rx) = mpsc::channel();
-        let started = capture::create(&self.cfg.capture).and_then(|mut cap| {
-            let info = cap.start(tx)?;
-            Ok((cap, info))
-        });
-        match started {
-            Ok((cap, info)) => {
-                let _ = self.worker.commands.send(Command::Start { audio: rx });
-                self.status = format!("recording: {} @ {} Hz", info.device_name, info.sample_rate);
-                self.capture = Some(cap);
-            }
-            Err(e) => self.status = e.to_string(),
-        }
+    fn busy(&self) -> bool {
+        !matches!(self.session, SessionUi::Idle)
     }
 
-    fn stop(&mut self) {
-        // Dropping the stream stops capture; worker drains and flushes.
-        self.capture = None;
-        self.finishing = true;
-        let _ = self.worker.commands.send(Command::Stop);
-        self.status = "finishing transcription…".into();
-    }
-
-    fn copy_to_clipboard(&mut self) -> std::result::Result<(), String> {
+    fn copy_to_clipboard(&mut self) -> Result<(), String> {
         if self.clipboard.is_none() {
             self.clipboard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
         }
-        let cb = self.clipboard.as_mut().expect("clipboard initialized above");
+        let Some(cb) = self.clipboard.as_mut() else {
+            return Err("clipboard unavailable".into());
+        };
         cb.set_text(self.transcript.clone()).map_err(|e| {
-            // Drop a broken handle so the next attempt reopens it.
             self.clipboard = None;
             e.to_string()
         })
     }
 
-    fn poll_worker(&mut self) {
-        while let Ok(ev) = self.worker.events.try_recv() {
-            match ev {
-                Event::Loading => self.model = ModelState::Loading,
-                Event::Loaded { engine, load_secs } => {
-                    self.model = ModelState::Ready { engine, load_secs }
-                }
-                Event::LoadFailed(e) => self.model = ModelState::Failed(e),
-                Event::Speech(s) => self.speech = s,
-                Event::Segment(seg) => {
-                    if !self.transcript.is_empty() {
-                        self.transcript.push(' ');
-                    }
-                    self.transcript.push_str(&seg.text);
-                    self.audio_secs += seg.audio_secs;
-                    self.decode_secs += seg.decode_secs;
-                    self.last_rtf = Some(seg.rtf());
-                    if self.cfg.clipboard.auto_copy {
-                        self.status = match self.copy_to_clipboard() {
-                            Ok(()) => "phrase recognized, transcript copied to clipboard".into(),
-                            Err(e) => format!("clipboard error: {e}"),
-                        };
-                    }
-                }
-                Event::SessionDone => {
-                    self.finishing = false;
-                    self.speech = false;
-                    self.status = "done".into();
-                }
-                Event::Error(e) => self.status = e,
+    fn on_event(&mut self, ev: Event) {
+        match ev {
+            Event::ModelsLoading => self.model = ModelState::Loading,
+            Event::ModelsReady { engine, load_secs } => {
+                self.model = ModelState::Ready { engine, load_secs }
             }
-        }
-    }
-
-    fn poll_download(&mut self) {
-        let DownloadState::Running { rx, line } = &mut self.download else {
-            return;
-        };
-        let mut finished = None;
-        while let Ok(p) = rx.try_recv() {
-            match p {
-                Progress::File { name, done, total } => {
-                    let mib = done as f64 / 1048576.0;
-                    *line = match total {
-                        Some(t) => format!("{name}: {mib:.1} / {:.1} MiB", t as f64 / 1048576.0),
-                        None => format!("{name}: {mib:.1} MiB"),
+            Event::ModelsFailed(e) => self.model = ModelState::Failed(e),
+            Event::DownloadOffer(jobs) => self.download = DownloadUi::Offer(jobs),
+            Event::DownloadApproved(_) => self.download = DownloadUi::Running("starting…".into()),
+            Event::DownloadProgress { name, done, total } => {
+                let mib = done as f64 / 1_048_576.0;
+                self.download = DownloadUi::Running(match total {
+                    Some(t) => format!("{name}: {mib:.1} / {:.1} MiB", t as f64 / 1_048_576.0),
+                    None => format!("{name}: {mib:.1} MiB"),
+                });
+            }
+            Event::DownloadFinished => {
+                self.download = DownloadUi::Hidden;
+                self.status = "download complete".into();
+            }
+            Event::DownloadFailed(e) => {
+                self.download = DownloadUi::Hidden;
+                self.model = ModelState::Failed(format!("download failed: {e}"));
+            }
+            Event::SettingsChanged(s) => {
+                self.hotkey_edit = s.hotkey.binding.clone();
+                self.model_dir_edit = s.stt.model_dir.display().to_string();
+                self.vad_edit = s.vad.model.display().to_string();
+                self.settings = Some(s);
+            }
+            Event::Devices(d) => self.devices = d,
+            Event::HotkeyStatus { active, message } => {
+                self.hotkey_active = active;
+                self.hotkey_status = message;
+            }
+            Event::SessionStarted(info) => {
+                self.status = format!("recording: {} @ {} Hz", info.device_name, info.sample_rate);
+                self.session = SessionUi::Recording(info);
+            }
+            Event::SpeechActive(s) => self.speech = s,
+            Event::PhraseReady(p) => {
+                if !self.transcript.is_empty() {
+                    self.transcript.push(' ');
+                }
+                self.transcript.push_str(&p.text);
+                self.audio_secs += p.audio_secs;
+                self.decode_secs += p.decode_secs;
+                self.last_rtf = Some(p.rtf());
+                let auto = self.settings.as_ref().is_some_and(|s| s.clipboard.auto_copy);
+                if auto {
+                    self.status = match self.copy_to_clipboard() {
+                        Ok(()) => "phrase recognized, transcript copied to clipboard".into(),
+                        Err(e) => format!("clipboard error: {e}"),
                     };
                 }
-                Progress::Finished => finished = Some(Ok(())),
-                Progress::Failed(e) => finished = Some(Err(e)),
             }
-        }
-        match finished {
-            Some(Ok(())) => {
-                self.download = DownloadState::Idle;
-                self.status = "download complete".into();
-                self.load_or_ask();
+            Event::SessionFinishing => {
+                self.session = SessionUi::Finishing;
+                self.status = "finishing transcription…".into();
             }
-            Some(Err(e)) => {
-                self.download = DownloadState::Idle;
-                self.model = ModelState::Failed(e);
+            Event::SessionStopped { .. } => {
+                self.session = SessionUi::Idle;
+                self.speech = false;
+                self.status = "done".into();
             }
-            None => {}
-        }
-    }
-
-    fn sample_metrics(&mut self) {
-        if self.last_sample.elapsed() >= Duration::from_millis(500) {
-            self.snapshot = self.monitor.sample();
-            self.last_sample = Instant::now();
+            Event::TranscriptCleared => {
+                self.transcript.clear();
+                self.audio_secs = 0.0;
+                self.decode_secs = 0.0;
+                self.last_rtf = None;
+            }
+            Event::Metrics(m) => self.metrics = m,
+            Event::Error(e) => self.status = e,
         }
     }
 
     fn download_dialog(&mut self, ctx: &egui::Context) {
-        let DownloadState::Asking(jobs) = &self.download else {
+        let DownloadUi::Offer(jobs) = &self.download else {
             return;
         };
         let mut decision = None;
@@ -307,82 +231,53 @@ impl RustyfishApp {
                 });
             });
         match decision {
-            Some(true) => {
-                let jobs = match std::mem::replace(&mut self.download, DownloadState::Idle) {
-                    DownloadState::Asking(j) => j,
-                    _ => unreachable!(),
-                };
-                let (tx, rx) = mpsc::channel();
-                let ctx = ctx.clone();
-                models::spawn(jobs, tx, move || ctx.request_repaint());
-                self.download = DownloadState::Running {
-                    rx,
-                    line: "starting…".into(),
-                };
-            }
-            Some(false) => {
-                self.download = DownloadState::Idle;
-                self.model = ModelState::Failed("model files missing; set paths and press Load".into());
-            }
+            Some(true) => self.send(Command::DownloadModels),
+            Some(false) => self.download = DownloadUi::Hidden,
             None => {}
         }
     }
 
     fn settings_ui(&mut self, ui: &mut egui::Ui) {
-        let busy = self.recording() || self.finishing;
+        let Some(settings) = self.settings.clone() else {
+            ui.label("loading settings…");
+            return;
+        };
+        let busy = self.busy();
         ui.horizontal(|ui| {
             ui.label("Expected language:");
             let current = LANGUAGES
                 .iter()
-                .find(|(c, _)| *c == self.cfg.expected_language)
-                .map_or(self.cfg.expected_language.clone(), |(c, n)| format!("{n} ({c})"));
-            let mut changed = false;
-            egui::ComboBox::from_id_salt("lang")
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    for (code, name) in LANGUAGES {
-                        changed |= ui
-                            .selectable_value(
-                                &mut self.cfg.expected_language,
-                                (*code).to_owned(),
-                                format!("{name} ({code})"),
-                            )
-                            .changed();
-                    }
-                });
-            if changed {
-                self.save_cfg();
+                .find(|(c, _)| *c == settings.expected_language)
+                .map_or(settings.expected_language.clone(), |(c, n)| format!("{n} ({c})"));
+            let mut lang = settings.expected_language.clone();
+            egui::ComboBox::from_id_salt("lang").selected_text(current).show_ui(ui, |ui| {
+                for (code, name) in LANGUAGES {
+                    ui.selectable_value(&mut lang, (*code).to_owned(), format!("{name} ({code})"));
+                }
+            });
+            if lang != settings.expected_language {
+                self.apply(|s| s.expected_language = lang);
             }
             ui.weak("(metadata only: the model detects language itself)");
         });
 
         ui.horizontal(|ui| {
             ui.label("Microphone:");
-            let current = if self.cfg.capture.device.is_empty() {
-                "System default".to_owned()
-            } else {
-                self.cfg.capture.device.clone()
-            };
-            let mut changed = false;
+            let mut device = settings.capture.device.clone();
+            let current = if device.is_empty() { "System default".to_owned() } else { device.clone() };
             ui.add_enabled_ui(!busy, |ui| {
-                egui::ComboBox::from_id_salt("dev")
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        changed |= ui
-                            .selectable_value(&mut self.cfg.capture.device, String::new(), "System default")
-                            .changed();
-                        for d in &self.devices {
-                            changed |= ui
-                                .selectable_value(&mut self.cfg.capture.device, d.clone(), d)
-                                .changed();
-                        }
-                    });
+                egui::ComboBox::from_id_salt("dev").selected_text(current).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut device, String::new(), "System default");
+                    for d in &self.devices {
+                        ui.selectable_value(&mut device, d.clone(), d);
+                    }
+                });
             });
-            if changed {
-                self.save_cfg();
+            if device != settings.capture.device {
+                self.apply(|s| s.capture.device = device);
             }
             if ui.add_enabled(!busy, egui::Button::new("⟳")).clicked() {
-                self.devices = capture::input_device_names();
+                self.send(Command::RefreshDevices);
             }
         });
 
@@ -394,15 +289,10 @@ impl RustyfishApp {
                     .desired_width(180.0),
             );
             if ui.button("Apply").clicked() {
-                self.cfg.hotkey.binding = self.hotkey_edit.trim().to_owned();
-                self.save_cfg();
-                self.apply_hotkey();
+                let binding = self.hotkey_edit.trim().to_owned();
+                self.apply(|s| s.hotkey.binding = binding);
             }
-            let color = if self.hotkey_reg.is_some() {
-                egui::Color32::LIGHT_GREEN
-            } else {
-                egui::Color32::GRAY
-            };
+            let color = if self.hotkey_active { egui::Color32::LIGHT_GREEN } else { egui::Color32::GRAY };
             ui.colored_label(color, &self.hotkey_status);
         });
 
@@ -414,12 +304,18 @@ impl RustyfishApp {
             ui.label("VAD model:");
             ui.add_enabled(!busy, egui::TextEdit::singleline(&mut self.vad_edit).desired_width(420.0));
             let loading = matches!(self.model, ModelState::Loading)
-                || matches!(self.download, DownloadState::Running { .. });
+                || matches!(self.download, DownloadUi::Running(_));
             if ui.add_enabled(!busy && !loading, egui::Button::new("Load")).clicked() {
-                self.cfg.stt.model_dir = PathBuf::from(self.model_dir_edit.trim());
-                self.cfg.vad.model = PathBuf::from(self.vad_edit.trim());
-                self.save_cfg();
-                self.load_or_ask();
+                let model_dir = PathBuf::from(self.model_dir_edit.trim());
+                let vad = PathBuf::from(self.vad_edit.trim());
+                if model_dir == settings.stt.model_dir && vad == settings.vad.model {
+                    self.send(Command::ReloadModels);
+                } else {
+                    self.apply(|s| {
+                        s.stt.model_dir = model_dir;
+                        s.vad.model = vad;
+                    });
+                }
             }
         });
     }
@@ -435,14 +331,14 @@ impl RustyfishApp {
                 ModelState::Failed(e) => ui.colored_label(egui::Color32::LIGHT_RED, format!("Model: {e}")),
             };
         });
-        if let DownloadState::Running { line, .. } = &self.download {
+        if let DownloadUi::Running(line) = &self.download {
             ui.label(format!("Downloading: {line}"));
         }
-        let s = &self.snapshot;
+        let m = &self.metrics;
         ui.horizontal_wrapped(|ui| {
             ui.label(format!(
                 "CPU (process): {:.0}%   CPU (system): {:.0}%   RAM: {:.0} MiB",
-                s.process_cpu, s.system_cpu, s.process_mem_mib
+                m.process_cpu, m.system_cpu, m.process_mem_mib
             ))
             .on_hover_text("CPU is % of all logical cores (0–100%).");
         });
@@ -463,19 +359,11 @@ impl RustyfishApp {
 }
 
 impl eframe::App for RustyfishApp {
-    /// Runs before every frame and also while the window is minimized,
-    /// so the hotkey and auto-copy work in the background.
+    /// Runs before every frame and also while the window is minimized (Art. 5.6).
     fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_worker();
-        let mut presses = 0;
-        while self.hotkey_rx.try_recv().is_ok() {
-            presses += 1;
+        while let Ok(ev) = self.events.try_recv() {
+            self.on_event(ev);
         }
-        if presses % 2 == 1 {
-            self.toggle_recording();
-        }
-        self.poll_download();
-        self.sample_metrics();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -488,52 +376,58 @@ impl eframe::App for RustyfishApp {
                 let ready = matches!(self.model, ModelState::Ready { .. });
                 if self.recording() {
                     if ui.button("⏹ Stop").clicked() {
-                        self.stop();
+                        self.send(Command::Stop);
                     }
                     let (color, label) = if self.speech {
                         (egui::Color32::LIGHT_GREEN, "● speech")
                     } else {
                         (egui::Color32::GRAY, "● listening")
                     };
-                    ui.colored_label(color, label);
+                    let device = match &self.session {
+                        SessionUi::Recording(info) => {
+                            format!("{} @ {} Hz", info.device_name, info.sample_rate)
+                        }
+                        _ => String::new(),
+                    };
+                    ui.colored_label(color, label).on_hover_text(device);
                 } else if ui
-                    .add_enabled(ready && !self.finishing, egui::Button::new("⏺ Record"))
+                    .add_enabled(ready && !self.busy(), egui::Button::new("⏺ Record"))
                     .clicked()
                 {
-                    self.start();
+                    self.send(Command::Start);
                 }
-                if self.finishing {
+                if matches!(self.session, SessionUi::Finishing) {
                     ui.spinner();
                 }
                 ui.separator();
-                if ui
-                    .add_enabled(!self.transcript.is_empty(), egui::Button::new("Copy"))
-                    .clicked()
-                {
+                if ui.add_enabled(!self.transcript.is_empty(), egui::Button::new("Copy")).clicked() {
                     self.status = match self.copy_to_clipboard() {
                         Ok(()) => "copied to clipboard".into(),
                         Err(e) => format!("clipboard error: {e}"),
                     };
                 }
-                if ui
-                    .toggle_value(&mut self.cfg.clipboard.auto_copy, "Auto-copy")
-                    .on_hover_text("Copy the transcript to the clipboard as soon as each phrase is recognized.")
-                    .changed()
-                {
-                    self.save_cfg();
+                if let Some(s) = self.settings.clone() {
+                    let mut auto = s.clipboard.auto_copy;
+                    if ui
+                        .toggle_value(&mut auto, "Auto-copy")
+                        .on_hover_text("Copy the transcript to the clipboard automatically.")
+                        .changed()
+                    {
+                        self.apply(|s| s.clipboard.auto_copy = auto);
+                    }
                 }
-                if ui
-                    .add_enabled(!self.recording() && !self.finishing, egui::Button::new("Clear"))
-                    .clicked()
-                {
-                    self.clear_transcript();
+                if ui.add_enabled(!self.busy(), egui::Button::new("Clear")).clicked() {
+                    self.send(Command::Clear);
                 }
-                if ui
-                    .toggle_value(&mut self.cfg.ui.clear_on_start, "Clear on start")
-                    .on_hover_text("Clear the transcript when a new recording starts.")
-                    .changed()
-                {
-                    self.save_cfg();
+                if let Some(s) = self.settings.clone() {
+                    let mut clear = s.ui.clear_on_start;
+                    if ui
+                        .toggle_value(&mut clear, "Clear on start")
+                        .on_hover_text("Clear the transcript when a new recording starts.")
+                        .changed()
+                    {
+                        self.apply(|s| s.ui.clear_on_start = clear);
+                    }
                 }
             });
             ui.add_space(4.0);

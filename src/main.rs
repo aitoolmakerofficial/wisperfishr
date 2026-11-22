@@ -1,15 +1,25 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Domain layer. Partly unused until plan step 3 wires the dictation pipeline.
-#[allow(dead_code)]
+//! Composition root (Art. 1.4): the only place that knows every part and wires them.
+
 mod core;
 mod features;
-mod pipeline;
+mod pipelines;
 mod ui;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use eframe::egui;
+
+use crate::core::bus::{CommandSender, EventBus};
+use crate::core::events::Event;
+use crate::core::types::Settings;
+use crate::features::settings::{SettingsSaver, TomlProvider};
+use crate::pipelines::dictation::{self, ProviderFactory};
+
+type DynError = Box<dyn std::error::Error + Send + Sync>;
 
 /// Config path: `--config <path>`, otherwise `config.toml` in the working directory.
 fn config_path() -> PathBuf {
@@ -24,15 +34,51 @@ fn config_path() -> PathBuf {
     PathBuf::from("config.toml")
 }
 
+fn provider_factory() -> ProviderFactory {
+    use crate::features::{capture, postprocess, preprocess, stt, vad};
+    ProviderFactory {
+        capture: Arc::new(|s: &Settings| capture::create(&s.capture)),
+        resampler: Arc::new(preprocess::create),
+        vad: Arc::new(|s: &Settings| vad::create(&s.vad)),
+        stt: Arc::new(|s: &Settings| stt::create(&s.stt)),
+        postprocess: Arc::new(|s: &Settings| postprocess::create_chain(&s.postprocess)),
+        list_devices: Arc::new(capture::input_device_names),
+    }
+}
+
+/// Build and connect everything. Runs once, inside eframe's creation callback, so the UI
+/// subscribes to the bus before the controller publishes its first events.
+fn wire(
+    cc: &eframe::CreationContext<'_>,
+    settings: Settings,
+    store: TomlProvider,
+    load_error: Option<String>,
+) -> Result<ui::RustyfishApp, DynError> {
+    let bus = EventBus::new();
+    let ctx = cc.egui_ctx.clone();
+    let ui_events = bus.subscribe_with_waker(move || ctx.request_repaint());
+    let (commands, command_rx) = CommandSender::channel();
+
+    // Reactions (Art. 4.4).
+    bus.spawn_listener(Box::new(features::hotkey::HotkeyBinder::new()), commands.clone())?;
+    bus.spawn_listener(Box::new(features::models::ModelDownloader), commands.clone())?;
+    bus.spawn_listener(Box::new(SettingsSaver::new(store, settings.clone())), commands.clone())?;
+
+    // Sources.
+    features::metrics::spawn(bus.clone(), Duration::from_millis(500))?;
+    dictation::spawn(settings, provider_factory(), bus.clone(), command_rx)?;
+
+    if let Some(e) = load_error {
+        bus.publish(Event::Error(format!("{e}; using default settings")));
+    }
+    Ok(ui::RustyfishApp::new(ui_events, commands))
+}
+
 fn main() -> eframe::Result {
-    let path = config_path();
-    let store = features::settings::TomlProvider::new(path);
-    let cfg = match store.load() {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("{e}; using defaults");
-            core::types::Settings::default()
-        }
+    let store = TomlProvider::new(config_path());
+    let (settings, load_error) = match store.load() {
+        Ok(s) => (s, None),
+        Err(e) => (Settings::default(), Some(e.to_string())),
     };
 
     let options = eframe::NativeOptions {
@@ -44,6 +90,87 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "rustyfish",
         options,
-        Box::new(move |cc| Ok(Box::new(ui::RustyfishApp::new(cc, cfg, store)))),
+        Box::new(move |cc| Ok(Box::new(wire(cc, settings, store, load_error)?))),
     )
+}
+
+/// End-to-end check with the real providers and a WAV file instead of the microphone.
+/// Run: `cargo test -- --ignored e2e` with RUSTYFISH_E2E_MODEL_DIR, RUSTYFISH_E2E_VAD,
+/// RUSTYFISH_E2E_WAV set.
+#[cfg(test)]
+mod e2e_tests {
+    use std::sync::mpsc::Sender;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use crate::core::bus::{CommandSender, EventBus};
+    use crate::core::error::CoreError;
+    use crate::core::events::{Command, Event};
+    use crate::core::interfaces::{CaptureMsg, CaptureProvider};
+    use crate::core::types::{AudioFrame, CaptureInfo, Settings};
+
+    struct WavCapture {
+        samples: Vec<f32>,
+        rate: u32,
+        sink: Option<Sender<CaptureMsg>>,
+    }
+
+    impl CaptureProvider for WavCapture {
+        fn start(&mut self, sink: Sender<CaptureMsg>) -> Result<CaptureInfo, CoreError> {
+            let mut all = self.samples.clone();
+            all.extend(std::iter::repeat_n(0.0, self.rate as usize)); // 1 s of silence
+            for chunk in all.chunks(1600) {
+                let frame = AudioFrame { samples: chunk.to_vec(), channels: 1, sample_rate: self.rate };
+                let _ = sink.send(CaptureMsg::Frame(frame));
+            }
+            self.sink = Some(sink);
+            Ok(CaptureInfo { device_name: "wav".into(), sample_rate: self.rate, channels: 1 })
+        }
+        fn stop(&mut self) {
+            self.sink = None;
+        }
+    }
+
+    #[test]
+    #[ignore = "needs model files on disk"]
+    fn e2e_real_models_transcribe_wav() {
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
+        let mut settings = Settings::default();
+        settings.stt.model_dir = env("RUSTYFISH_E2E_MODEL_DIR").into();
+        settings.vad.model = env("RUSTYFISH_E2E_VAD").into();
+        let wave = sherpa_onnx::Wave::read(&env("RUSTYFISH_E2E_WAV")).expect("read wav");
+        let (samples, rate) = (wave.samples().to_vec(), wave.sample_rate() as u32);
+
+        let mut factory = super::provider_factory();
+        factory.capture = Arc::new(move |_s: &Settings| {
+            Ok(Box::new(WavCapture { samples: samples.clone(), rate, sink: None })
+                as Box<dyn CaptureProvider>)
+        });
+
+        let bus = EventBus::new();
+        let events = bus.subscribe();
+        let (cmd, rx) = CommandSender::channel();
+        crate::pipelines::dictation::spawn(settings, factory, bus, rx).unwrap();
+
+        let next = || events.recv_timeout(Duration::from_secs(60)).expect("event timeout");
+        loop {
+            match next() {
+                Event::ModelsReady { .. } => break,
+                Event::ModelsFailed(e) => panic!("models failed: {e}"),
+                _ => {}
+            }
+        }
+        cmd.send(Command::Start);
+        std::thread::sleep(Duration::from_millis(500));
+        cmd.send(Command::Stop);
+        let transcript = loop {
+            match next() {
+                Event::SessionStopped { transcript } => break transcript,
+                Event::Error(e) => panic!("error: {e}"),
+                _ => {}
+            }
+        };
+        println!("TRANSCRIPT: {transcript}");
+        assert!(!transcript.trim().is_empty(), "empty transcript");
+    }
 }

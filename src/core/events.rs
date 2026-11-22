@@ -1,6 +1,6 @@
 //! The language of the system (Art. 4): commands in, events out.
 
-use super::types::{CaptureInfo, MetricsSnapshot, Phrase};
+use super::types::{CaptureInfo, DownloadJob, MetricsSnapshot, Phrase, Settings};
 
 /// What can be asked of the system. All commands go to `DictationController`.
 #[derive(Debug, Clone, PartialEq)]
@@ -9,22 +9,45 @@ pub enum Command {
     Stop,
     Toggle,
     Clear,
+    /// (Re)load STT/VAD models with the current settings.
     ReloadModels,
+    /// User confirmed downloading the missing model files (Art. 8.2).
+    DownloadModels,
+    RefreshDevices,
+    /// Replace settings; published as `SettingsChanged`, persisted by a listener.
+    ApplySettings(Settings),
 }
 
 /// What happened. Published to the `EventBus`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
+    // Models
     ModelsLoading,
     ModelsReady { engine: String, load_secs: f32 },
     ModelsFailed(String),
+    /// Model files are missing; the UI asks the user before anything is downloaded.
+    DownloadOffer(Vec<DownloadJob>),
+    /// The user confirmed; the downloader listener starts.
+    DownloadApproved(Vec<DownloadJob>),
+    DownloadProgress { name: String, done: u64, total: Option<u64> },
+    DownloadFinished,
+    DownloadFailed(String),
+
+    // Configuration and environment
+    SettingsChanged(Settings),
+    Devices(Vec<String>),
+    HotkeyStatus { active: bool, message: String },
+
+    // Session
     SessionStarted(CaptureInfo),
     SpeechActive(bool),
     PhraseReady(Phrase),
+    /// Stop requested; the tail is being transcribed.
+    SessionFinishing,
     /// Session finished, tail flushed. Carries the full session transcript (Art. 4.6).
     SessionStopped { transcript: String },
     TranscriptCleared,
-    Copied,
+
     Metrics(MetricsSnapshot),
     Error(String),
 }
