@@ -1,12 +1,25 @@
-//! Interface strings in Russian and English (decision Q1). Every user-facing label comes from
-//! `Strings`; both languages must fill every field, so a missing translation does not compile.
+//! Interface strings in Russian, English, German, Greek and Slovak. Every user-facing label comes
+//! from `Strings`; every language must fill every field, so a missing translation does not compile.
 //! The language is read from settings each frame, so switching needs no restart.
 
+use std::path::Path;
+
+use crate::core::error::CoreError;
+
+mod de;
+mod el;
 mod en;
 mod ru;
+mod sk;
 
 /// Interface languages: code and endonym.
-pub const UI_LANGUAGES: &[(&str, &str)] = &[("ru", "Русский"), ("en", "English")];
+pub const UI_LANGUAGES: &[(&str, &str)] = &[
+    ("ru", "Русский"),
+    ("en", "English"),
+    ("de", "Deutsch"),
+    ("sk", "Slovenčina"),
+    ("el", "Ελληνικά"),
+];
 
 /// Expected speech languages offered by the app: the operator's working set out of the 25
 /// languages Parakeet TDT 0.6B v3 knows. Code and endonym (no translation needed).
@@ -46,13 +59,22 @@ pub fn quick_languages(favorites: &[String], current: &str) -> Vec<(String, Stri
 pub enum Lang {
     Ru,
     En,
+    De,
+    El,
+    Sk,
 }
 
 impl Lang {
+    #[cfg(test)]
+    pub const ALL: [Self; 5] = [Self::Ru, Self::En, Self::De, Self::El, Self::Sk];
+
     /// `[ui] language`; anything unknown falls back to Russian (the default).
     pub fn from_code(code: &str) -> Self {
         match code.trim().to_ascii_lowercase().as_str() {
             "en" => Self::En,
+            "de" => Self::De,
+            "el" => Self::El,
+            "sk" => Self::Sk,
             _ => Self::Ru,
         }
     }
@@ -61,11 +83,14 @@ impl Lang {
         match self {
             Self::Ru => &ru::STRINGS,
             Self::En => &en::STRINGS,
+            Self::De => &de::STRINGS,
+            Self::El => &el::STRINGS,
+            Self::Sk => &sk::STRINGS,
         }
     }
 }
 
-/// Plural forms: one, few, many (Russian); English uses one, other, other.
+/// Plural forms: one, few, many (Russian, Slovak); English, German and Greek use one, other, other.
 pub type Forms = [&'static str; 3];
 
 pub struct Strings {
@@ -139,7 +164,36 @@ pub struct Strings {
     pub download: &'static str,
     pub cancel: &'static str,
 
+    pub errors: ErrorStrings,
     pub settings_window: SettingsStrings,
+}
+
+/// User-facing error messages, one per `CoreError` variant; `{0}`, `{1}` are filled in.
+pub struct ErrorStrings {
+    pub config: &'static str,
+    pub settings_save: &'static str,
+    pub theme: &'static str,
+    pub log_open: &'static str,
+    pub unknown_provider: &'static str,
+    pub model_file_missing: &'static str,
+    pub model_load: &'static str,
+    pub vad_load: &'static str,
+    pub models_not_loaded: &'static str,
+    pub pipeline_not_ready: &'static str,
+    pub segmenter_crashed: &'static str,
+    pub busy_recording: &'static str,
+    pub no_input_device: &'static str,
+    pub input_device_not_found: &'static str,
+    pub input_device_disconnected: &'static str,
+    pub audio: &'static str,
+    pub stt: &'static str,
+    pub download: &'static str,
+    pub download_incomplete: &'static str,
+    pub clipboard: &'static str,
+    pub hotkey_invalid: &'static str,
+    pub hotkey_taken: &'static str,
+    pub hotkey_unsupported: &'static str,
+    pub io: &'static str,
 }
 
 /// Settings window: section titles and descriptions, row titles and hints.
@@ -202,11 +256,15 @@ pub struct SettingsStrings {
     pub hotkey_desc: &'static str,
     pub hotkey_hint: &'static str,
     pub apply: &'static str,
+    pub hotkey_active: &'static str,
+    pub hotkey_off: &'static str,
 
     pub advanced: &'static str,
     pub advanced_desc: &'static str,
     pub log_level: &'static str,
     pub log_level_desc: &'static str,
+    /// Labels of error, warn, info, debug.
+    pub log_levels: [&'static str; 4],
     pub threads: &'static str,
     pub threads_desc: &'static str,
     pub unload_after: &'static str,
@@ -231,9 +289,52 @@ impl Strings {
     }
 }
 
+impl Strings {
+    /// The error in the interface language; the log keeps the English `Display`.
+    pub fn error(&self, e: &CoreError) -> String {
+        let t = &self.errors;
+        let path = |p: &Path| p.display().to_string();
+        match e {
+            CoreError::Config(_) => t.config.to_owned(),
+            CoreError::SettingsSave(_) => t.settings_save.to_owned(),
+            CoreError::Theme { path: p, .. } => fill(t.theme, &[&path(p)]),
+            CoreError::LogOpen { path: p, .. } => fill(t.log_open, &[&path(p)]),
+            CoreError::UnknownProvider(kind, name) => fill(t.unknown_provider, &[kind, name]),
+            CoreError::ModelFileMissing(p) => fill(t.model_file_missing, &[&path(p)]),
+            CoreError::ModelLoad(p) => fill(t.model_load, &[&path(p)]),
+            CoreError::VadLoad(p) => fill(t.vad_load, &[&path(p)]),
+            CoreError::ModelsNotLoaded => t.models_not_loaded.to_owned(),
+            CoreError::PipelineNotReady => t.pipeline_not_ready.to_owned(),
+            CoreError::SegmenterCrashed => t.segmenter_crashed.to_owned(),
+            CoreError::BusyRecording => t.busy_recording.to_owned(),
+            CoreError::NoInputDevice => t.no_input_device.to_owned(),
+            CoreError::InputDeviceNotFound(name) => fill(t.input_device_not_found, &[name]),
+            CoreError::InputDeviceDisconnected(name) => fill(t.input_device_disconnected, &[name]),
+            CoreError::Audio(_) => t.audio.to_owned(),
+            CoreError::Stt(_) => t.stt.to_owned(),
+            CoreError::Download(_) => t.download.to_owned(),
+            CoreError::DownloadIncomplete { name, .. } => fill(t.download_incomplete, &[name]),
+            CoreError::Clipboard(_) => t.clipboard.to_owned(),
+            CoreError::HotkeyInvalid { binding, .. } => fill(t.hotkey_invalid, &[binding]),
+            CoreError::HotkeyTaken(binding) => fill(t.hotkey_taken, &[binding]),
+            CoreError::HotkeyUnsupported => t.hotkey_unsupported.to_owned(),
+            CoreError::Io(_) => t.io.to_owned(),
+        }
+    }
+}
+
+fn fill(template: &str, args: &[&str]) -> String {
+    args.iter().enumerate().fold(template.to_owned(), |text, (i, arg)| text.replace(&format!("{{{i}}}"), arg))
+}
+
 fn plural_index(lang: Lang, n: usize) -> usize {
     match lang {
-        Lang::En => usize::from(n != 1),
+        Lang::En | Lang::De | Lang::El => usize::from(n != 1),
+        Lang::Sk => match n {
+            1 => 0,
+            2..=4 => 1,
+            _ => 2,
+        },
         Lang::Ru => {
             let (m10, m100) = (n % 10, n % 100);
             if m10 == 1 && m100 != 11 {
@@ -259,6 +360,77 @@ mod tests {
         assert_eq!(Lang::from_code("xx"), Lang::Ru);
         assert_eq!(Lang::Ru.strings().lang, Lang::Ru);
         assert_eq!(Lang::En.strings().lang, Lang::En);
+        for (code, _) in UI_LANGUAGES {
+            let lang = Lang::from_code(code);
+            assert_eq!(lang.strings().lang, lang, "{code}");
+            assert!(*code == "ru" || lang != Lang::Ru, "{code} falls back to Russian");
+        }
+    }
+
+    fn every_error() -> Vec<CoreError> {
+        let p = || std::path::PathBuf::from("models/x.onnx");
+        let d = || "TECH-DETAIL".to_owned();
+        vec![
+            CoreError::Config(d()),
+            CoreError::SettingsSave(d()),
+            CoreError::Theme { path: p(), problems: vec![d()] },
+            CoreError::LogOpen { path: p(), detail: d() },
+            CoreError::UnknownProvider("stt", "whisper".into()),
+            CoreError::ModelFileMissing(p()),
+            CoreError::ModelLoad(p()),
+            CoreError::VadLoad(p()),
+            CoreError::ModelsNotLoaded,
+            CoreError::PipelineNotReady,
+            CoreError::SegmenterCrashed,
+            CoreError::BusyRecording,
+            CoreError::NoInputDevice,
+            CoreError::InputDeviceNotFound("USB Mic".into()),
+            CoreError::InputDeviceDisconnected("USB Mic".into()),
+            CoreError::Audio(d()),
+            CoreError::Stt(d()),
+            CoreError::Download(d()),
+            CoreError::DownloadIncomplete { name: "tokens.txt".into(), done: 1, total: 2 },
+            CoreError::Clipboard(d()),
+            CoreError::HotkeyInvalid { binding: "Ctrl+Banana".into(), reason: d() },
+            CoreError::HotkeyTaken("F9".into()),
+            CoreError::HotkeyUnsupported,
+            CoreError::Io(d()),
+        ]
+    }
+
+    #[test]
+    fn every_error_is_translated() {
+        let en = Lang::En.strings();
+        for e in every_error() {
+            for lang in Lang::ALL {
+                let text = lang.strings().error(&e);
+                assert!(!text.is_empty() && !text.contains('{'), "{lang:?} {e:?}: {text}");
+                assert!(!text.contains("TECH-DETAIL"), "{lang:?} shows the technical detail: {text}");
+                if lang != Lang::En {
+                    assert_ne!(text, en.error(&e), "{lang:?} {e:?}");
+                }
+            }
+        }
+        let ru = Lang::Ru.strings();
+        assert_eq!(ru.error(&CoreError::HotkeyTaken("F9".into())), "Сочетание F9 уже занято другой программой или запрещено.");
+        assert_eq!(ru.error(&CoreError::UnknownProvider("stt", "whisper".into())), "Неизвестный провайдер stt: whisper.");
+    }
+
+    #[test]
+    fn slovak_plurals() {
+        let s = Lang::Sk.strings();
+        for (n, want) in [(0, "slov"), (1, "slovo"), (2, "slová"), (4, "slová"), (5, "slov"), (21, "slov"), (22, "slov")] {
+            assert_eq!(s.count(n, &s.words), format!("{n} {want}"), "{n}");
+        }
+    }
+
+    #[test]
+    fn german_and_greek_plurals() {
+        let (de, el) = (Lang::De.strings(), Lang::El.strings());
+        assert_eq!(de.count(1, &de.words), "1 Wort");
+        assert_eq!(de.count(3, &de.words), "3 Wörter");
+        assert_eq!(el.count(1, &el.words), "1 λέξη");
+        assert_eq!(el.count(0, &el.chars), "0 χαρακτήρες");
     }
 
     #[test]
@@ -280,9 +452,13 @@ mod tests {
 
     #[test]
     fn languages_differ() {
-        let (ru, en) = (Lang::Ru.strings(), Lang::En.strings());
-        assert_ne!(ru.record_start, en.record_start);
-        assert_ne!(ru.transcript, en.transcript);
+        for (i, a) in Lang::ALL.iter().enumerate() {
+            for b in &Lang::ALL[i + 1..] {
+                assert_ne!(a.strings().record_start, b.strings().record_start, "{a:?} {b:?}");
+                assert_ne!(a.strings().settings, b.strings().settings, "{a:?} {b:?}");
+            }
+        }
+        assert_eq!(UI_LANGUAGES.len(), Lang::ALL.len());
     }
 
     #[test]

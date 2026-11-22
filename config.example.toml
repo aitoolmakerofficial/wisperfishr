@@ -6,7 +6,7 @@ selected_languages = ["ru", "en"]  # offered on the main screen; from: ru en de 
 
 [ui]
 clear_on_start = true
-language = "ru"            # interface: ru | en
+language = "ru"            # interface: ru | en | de | el | sk
 theme_file = "theme.toml"    # optional color overrides, next to this file; see theme.example.toml
 
 [features.capture]

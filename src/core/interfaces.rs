@@ -14,7 +14,7 @@ use super::types::{AudioFrame, CaptureInfo, Phrase, Segment};
 #[derive(Debug, Clone, PartialEq)]
 pub enum CaptureMsg {
     Frame(AudioFrame),
-    Error(String),
+    Error(CoreError),
 }
 
 // ---------------------------------------------------------------------------

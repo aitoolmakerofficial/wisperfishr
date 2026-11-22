@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, RichText};
 
+use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
 use crate::core::types::{ActiveDevice, DeviceSource};
@@ -20,7 +21,7 @@ use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggl
 const SEPARATOR_SPACING: f32 = 6.0;
 
 /// Log levels accepted by `[logging] level`.
-const LOG_LEVELS: &[&str] = &["error", "warn", "info", "debug"];
+const LOG_LEVELS: [&str; 4] = ["error", "warn", "info", "debug"];
 
 /// Sidebar icon, title and description of a section.
 pub fn section_text(section: SettingsSection, ss: &SettingsStrings) -> (Icon, &'static str, &'static str) {
@@ -159,8 +160,8 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                         SettingsSection::General => general(ui, vm, theme, ss, out),
                         SettingsSection::Language => language(ui, vm, theme, ss, out),
                         SettingsSection::Audio => audio(ui, vm, theme, ss, out),
-                        SettingsSection::Models => models(ui, vm, theme, ss, out),
-                        SettingsSection::Hotkeys => hotkeys(ui, vm, theme, ss, out),
+                        SettingsSection::Models => models(ui, vm, theme, s, out),
+                        SettingsSection::Hotkeys => hotkeys(ui, vm, theme, s, out),
                         SettingsSection::Widget => widget(ui, vm, theme, ss, out),
                         SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
                     }
@@ -390,7 +391,8 @@ fn audio(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsString
     });
 }
 
-fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
+    let ss = &s.settings_window;
     busy_hint(ui, vm, theme, ss);
     let busy = vm.busy();
     // Long paths scroll inside the field; the field never grows past the body.
@@ -415,7 +417,7 @@ fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsS
     }
     if let ModelState::Failed { error, .. } = &vm.model {
         ui.add_space(theme.spacing.sm);
-        ui.label(RichText::new(error).size(theme.typography.caption).color(theme.palette.danger));
+        ui.label(RichText::new(s.error(error)).size(theme.typography.caption).color(theme.palette.danger));
     }
     let Some(st) = vm.settings.as_ref() else { return };
     ui.add_space(theme.spacing.md);
@@ -429,7 +431,8 @@ fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsS
     });
 }
 
-fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
+    let ss = &s.settings_window;
     let width = theme.geometry.select_width;
     let mut apply = false;
     stacked(ui, theme, ss.hotkey, ss.hotkey_desc, |ui| {
@@ -441,8 +444,13 @@ fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Settings
         let binding = vm.edits.hotkey.trim().to_owned();
         out.extend(vm.change_settings(|s| s.hotkey.binding = binding));
     }
-    let color = if vm.hotkey_active { theme.palette.success } else { theme.palette.muted };
-    ui.label(RichText::new(&vm.hotkey_status).size(theme.typography.caption).color(color));
+    let (text, color) = match &vm.hotkey {
+        None => return,
+        Some(HotkeyState::Active) => (ss.hotkey_active.to_owned(), theme.palette.success),
+        Some(HotkeyState::Off) => (ss.hotkey_off.to_owned(), theme.palette.muted),
+        Some(HotkeyState::Failed(e)) => (s.error(e), theme.palette.muted),
+    };
+    ui.label(RichText::new(text).size(theme.typography.caption).color(color));
 }
 
 fn widget(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
@@ -464,7 +472,8 @@ fn widget(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrin
 fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
     let Some(st) = vm.settings.as_ref() else { return };
     let width = theme.geometry.select_width;
-    let options: Vec<(String, String)> = LOG_LEVELS.iter().map(|l| ((*l).to_owned(), (*l).to_owned())).collect();
+    let options: Vec<(String, String)> =
+        LOG_LEVELS.iter().zip(ss.log_levels).map(|(l, name)| ((*l).to_owned(), name.to_owned())).collect();
     let mut level = st.logging.level.clone();
     let label = shown(&options, &level);
     row(ui, theme, ss.log_level, ss.log_level_desc, |ui| {
@@ -495,11 +504,11 @@ mod tests {
     use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
 
-    fn overflow(size: egui::Vec2) -> f32 {
+    fn overflow(size: egui::Vec2, lang: Lang) -> f32 {
         let ctx = egui::Context::default();
         let theme = UiTheme::new(&ThemeColors::default()).for_settings();
         style::install(&ctx, &theme);
-        let s = Lang::Ru.strings();
+        let s = lang.strings();
         let mut vm = ViewModel::default();
         let mut worst = f32::MIN;
         for section in SettingsSection::ALL {
@@ -528,14 +537,38 @@ mod tests {
         let room = |v: f32| v - 2.0 * (sp.xl + sp.lg);
         let smallest = egui::vec2(room(g.window_min_width), room(g.window_min_height));
         for size in [egui::vec2(g.settings_width, g.settings_height), smallest] {
-            let over = overflow(size);
-            assert!(over <= 0.5, "{over} pt over the window at {size:?}");
+            for lang in Lang::ALL {
+                let over = overflow(size, lang);
+                assert!(over <= 0.5, "{over} pt over the window at {size:?} ({lang:?})");
+            }
         }
     }
 
     #[test]
+    fn section_titles_fit_the_sidebar() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::new(&ThemeColors::default()).for_settings();
+        style::install(&ctx, &theme);
+        let (g, sp) = (theme.geometry, theme.spacing);
+        let smallest = g.window_min_width - 2.0 * (sp.xl + sp.lg);
+        let room = g.sidebar_width.min(smallest * 0.34) - (sp.md + g.icon + sp.md) - sp.md;
+        let font = egui::FontId::proportional(theme.typography.body);
+        let mut frame_out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for lang in Lang::ALL {
+                let ss = &lang.strings().settings_window;
+                for sec in SettingsSection::ALL {
+                    let title = section_text(sec, ss).1;
+                    let width = ui.painter().layout_no_wrap(title.to_owned(), font.clone(), egui::Color32::WHITE).size().x;
+                    assert!(width <= room, "{title:?} ({lang:?}) is {width} pt, room {room} pt");
+                }
+            }
+        });
+        frame_out.textures_delta.clear();
+    }
+
+    #[test]
     fn every_section_has_its_own_title() {
-        for lang in [Lang::Ru, Lang::En] {
+        for lang in Lang::ALL {
             let ss = &lang.strings().settings_window;
             let titles: Vec<_> = SettingsSection::ALL.iter().map(|&sec| section_text(sec, ss).1).collect();
             for (i, a) in titles.iter().enumerate() {
@@ -571,7 +604,7 @@ mod tests {
     #[test]
     fn device_status_names_the_reason() {
         let ss = &Lang::En.strings().settings_window;
-        assert_eq!(device_status(&active("USB", DeviceSource::Favorite, false, false), ss), "In use: USB (favorite)");
+        assert_eq!(device_status(&active("USB", DeviceSource::Favorite, false, false), ss), "In use: USB (preferred)");
         assert_eq!(device_status(&active("Realtek", DeviceSource::Current, false, false), ss), "In use: Realtek (current)");
         let s = device_status(&active("Realtek", DeviceSource::Current, true, false), ss);
         assert!(s.starts_with(ss.device_favorite_missing) && s.ends_with("(current)"), "{s}");

@@ -26,7 +26,7 @@ impl Listener for ModelDownloader {
                 ctx.events.publish(Event::DownloadFinished);
                 ctx.commands.send(Command::ReloadModels);
             }
-            Err(e) => ctx.events.publish(Event::DownloadFailed(e.to_string())),
+            Err(e) => ctx.events.publish(Event::DownloadFailed(e)),
         }
     }
 }

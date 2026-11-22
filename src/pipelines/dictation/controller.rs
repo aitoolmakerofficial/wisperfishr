@@ -201,8 +201,8 @@ impl Controller {
         }
     }
 
-    fn error(&self, msg: impl Into<String>) {
-        self.bus.publish(Event::Error(msg.into()));
+    fn error(&self, e: CoreError) {
+        self.bus.publish(Event::Error(e));
     }
 
     fn clear(&mut self) {
@@ -218,10 +218,10 @@ impl Controller {
             self.wake();
         }
         if !matches!(self.models, Models::Ready | Models::Waking) {
-            return self.error("models are not loaded");
+            return self.error(CoreError::ModelsNotLoaded);
         }
         let (Some(parts), Some(recognizer)) = (self.parts.take(), self.recognizer.clone()) else {
-            return self.error("pipeline is not ready; reload models");
+            return self.error(CoreError::PipelineNotReady);
         };
         if self.settings.ui.clear_on_start {
             self.clear();
@@ -234,7 +234,7 @@ impl Controller {
             Ok(c) => c,
             Err(e) => {
                 self.parts = Some(parts);
-                return self.error(e.to_string());
+                return self.error(e);
             }
         };
         match Session::start(capture, parts, recognizer, self.bus.clone()) {
@@ -248,7 +248,7 @@ impl Controller {
                 if self.parts.is_none() {
                     self.models = Models::NotLoaded;
                 }
-                self.error(e.to_string());
+                self.error(e);
             }
         }
     }
@@ -277,7 +277,7 @@ impl Controller {
             self.parts = session.finish();
             if self.parts.is_none() {
                 self.models = Models::NotLoaded;
-                self.error("segmenter crashed; reload models");
+                self.error(CoreError::SegmenterCrashed);
             }
         }
         self.state = State::Idle;
@@ -288,7 +288,7 @@ impl Controller {
 
     fn reload_models(&mut self) {
         if self.state != State::Idle {
-            return self.error("stop recording before reloading models");
+            return self.error(CoreError::BusyRecording);
         }
         if self.models == Models::Loading {
             self.reload_pending = true;
@@ -321,7 +321,7 @@ impl Controller {
         });
         if let Err(e) = spawned {
             self.models = Models::Failed;
-            self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
+            self.bus.publish(Event::ModelsFailed { error: e.into(), files_missing: false });
         }
     }
 
@@ -350,7 +350,7 @@ impl Controller {
         });
         if let Err(e) = spawned {
             self.models = Models::Failed;
-            self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
+            self.bus.publish(Event::ModelsFailed { error: e.into(), files_missing: false });
             return;
         }
         // Forward stage output into the controller inbox.
@@ -364,7 +364,7 @@ impl Controller {
         });
         if let Err(e) = forwarded {
             self.models = Models::Failed;
-            self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: false });
+            self.bus.publish(Event::ModelsFailed { error: e.into(), files_missing: false });
             return;
         }
 
@@ -379,7 +379,7 @@ impl Controller {
     fn load_failed(&mut self, e: CoreError) {
         self.models = Models::Failed;
         let jobs = self.settings.missing_downloads();
-        self.bus.publish(Event::ModelsFailed { error: e.to_string(), files_missing: !jobs.is_empty() });
+        self.bus.publish(Event::ModelsFailed { error: e, files_missing: !jobs.is_empty() });
         if !jobs.is_empty() {
             self.bus.publish(Event::DownloadOffer(jobs));
         }
@@ -416,7 +416,7 @@ impl Controller {
                 self.models = Models::Waking;
                 self.bus.publish(Event::ModelsWaking);
             }
-            Err(e) => self.error(e.to_string()),
+            Err(e) => self.error(e.into()),
         }
     }
 

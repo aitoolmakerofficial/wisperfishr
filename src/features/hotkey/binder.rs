@@ -1,6 +1,7 @@
 //! `HotkeyBinder`: keeps the global hotkey bound to the current settings.
 //! A press sends `Command::Toggle` — the same path as the Record button (Art. 4.3).
 
+use crate::core::error::HotkeyState;
 use crate::core::events::{Command, Event};
 use crate::core::interfaces::{Listener, ListenerContext};
 
@@ -21,17 +22,17 @@ impl HotkeyBinder {
         self.registration = None; // unregister the old one first
         self.binding = Some(binding.to_owned());
         let commands = ctx.commands.clone();
-        let (active, message) = match super::bind(binding, move || {
+        let state = match super::bind(binding, move || {
             commands.send(Command::Toggle);
         }) {
             Ok(Some(reg)) => {
                 self.registration = Some(reg);
-                (true, "active".to_owned())
+                HotkeyState::Active
             }
-            Ok(None) => (false, "off".to_owned()),
-            Err(e) => (false, e),
+            Ok(None) => HotkeyState::Off,
+            Err(e) => HotkeyState::Failed(e),
         };
-        ctx.events.publish(Event::HotkeyStatus { active, message });
+        ctx.events.publish(Event::HotkeyStatus(state));
     }
 }
 

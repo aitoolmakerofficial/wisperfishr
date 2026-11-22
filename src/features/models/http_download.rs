@@ -56,7 +56,7 @@ fn fetch(job: &DownloadJob, progress: &mut impl FnMut(&str, u64, Option<u64>)) -
     if let Some(t) = total {
         if t != done {
             let _ = std::fs::remove_file(&tmp);
-            return Err(CoreError::Download(format!("{name}: got {done} of {t} bytes")));
+            return Err(CoreError::DownloadIncomplete { name: name.to_owned(), done, total: t });
         }
     }
     std::fs::rename(&tmp, dest)?;

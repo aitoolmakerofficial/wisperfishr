@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
+use crate::core::error::{CoreError, HotkeyState};
 use crate::core::events::Event;
 use crate::core::interfaces::{Listener, ListenerContext};
 use crate::core::types::LoggingSettings;
@@ -54,14 +55,14 @@ pub fn parse_level(s: &str) -> LevelFilter {
 }
 
 /// Install the file logger once per process. Empty path = logging off.
-pub fn init(s: &LoggingSettings) -> Result<(), String> {
+pub fn init(s: &LoggingSettings) -> Result<(), CoreError> {
     if s.path.as_os_str().is_empty() {
         log::set_max_level(LevelFilter::Off);
         return Ok(());
     }
-    let file = open(&s.path).map_err(|e| format!("cannot open log {}: {e}", s.path.display()))?;
+    let file = open(&s.path).map_err(|e| CoreError::LogOpen { path: s.path.clone(), detail: e.to_string() })?;
     let logger: &'static FileLogger = Box::leak(Box::new(FileLogger { file: Mutex::new(file) }));
-    log::set_logger(logger).map_err(|e| e.to_string())?;
+    log::set_logger(logger).map_err(|e| CoreError::Io(e.to_string()))?;
     log::set_max_level(parse_level(&s.level));
     Ok(())
 }
@@ -118,9 +119,11 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
             let next = if active.name.is_empty() { "system default" } else { active.name.as_str() };
             (Info, format!("input devices: {}; next recording: {next} ({:?})", names.len(), active.source))
         }
-        Event::HotkeyStatus { active, message } => {
-            (Info, format!("hotkey: {} ({message})", if *active { "on" } else { "off" }))
-        }
+        Event::HotkeyStatus(state) => match state {
+            HotkeyState::Active => (Info, "hotkey: on".into()),
+            HotkeyState::Off => (Info, "hotkey: off".into()),
+            HotkeyState::Failed(e) => (Info, format!("hotkey: off ({e})")),
+        },
         Event::SessionStarted(info) => (
             Info,
             format!("session started: {} @ {} Hz, {} ch", info.device_name, info.sample_rate, info.channels),

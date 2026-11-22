@@ -1,5 +1,6 @@
 //! The language of the system (Art. 4): commands in, events out.
 
+use super::error::{CoreError, HotkeyState};
 use super::types::{ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, Phrase, Settings};
 
 /// What can be asked of the system. All commands go to `DictationController`.
@@ -28,7 +29,7 @@ pub enum Event {
     ModelsReady { engine: String, load_secs: f32 },
     /// Loading failed. `files_missing`: model files are absent (a download can fix it),
     /// otherwise the files exist but did not load.
-    ModelsFailed { error: String, files_missing: bool },
+    ModelsFailed { error: CoreError, files_missing: bool },
     /// The STT model was unloaded after idle time; the next recording loads it again.
     ModelsSleeping,
     /// A recording woke the STT model; `ModelsReady` follows once it is loaded.
@@ -39,14 +40,14 @@ pub enum Event {
     DownloadApproved(Vec<DownloadJob>),
     DownloadProgress { name: String, done: u64, total: Option<u64> },
     DownloadFinished,
-    DownloadFailed(String),
+    DownloadFailed(CoreError),
 
     // Configuration and environment
     SettingsChanged(Settings),
     /// Connected input devices and the one the next recording uses. Published at start, on
     /// request and whenever either changes (devices are polled while idle).
     Devices { names: Vec<String>, active: ActiveDevice },
-    HotkeyStatus { active: bool, message: String },
+    HotkeyStatus(HotkeyState),
 
     // Session
     SessionStarted(CaptureInfo),
@@ -67,5 +68,5 @@ pub enum Event {
     Copied,
 
     Metrics(MetricsSnapshot),
-    Error(String),
+    Error(CoreError),
 }

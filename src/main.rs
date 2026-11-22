@@ -14,6 +14,7 @@ use std::time::Duration;
 use eframe::egui;
 
 use crate::core::bus::{CommandSender, EventBus};
+use crate::core::error::CoreError;
 use crate::core::events::Event;
 use crate::core::types::Settings;
 use crate::features::settings::{SettingsSaver, TomlProvider};
@@ -52,7 +53,7 @@ fn wire(
     cc: &eframe::CreationContext<'_>,
     settings: Settings,
     store: TomlProvider,
-    load_error: Option<String>,
+    load_errors: Vec<CoreError>,
 ) -> Result<ui::RustyfishApp, DynError> {
     let bus = EventBus::new();
     let ctx = cc.egui_ctx.clone();
@@ -71,7 +72,7 @@ fn wire(
     features::metrics::spawn(bus.clone(), Duration::from_millis(500))?;
     dictation::spawn(settings, provider_factory(), bus.clone(), command_rx)?;
 
-    if let Some(e) = load_error {
+    for e in load_errors {
         bus.publish(Event::Error(e));
     }
     Ok(ui::RustyfishApp::new(&cc.egui_ctx, ui_events, commands))
@@ -79,18 +80,14 @@ fn wire(
 
 fn main() -> eframe::Result {
     let store = TomlProvider::new(config_path());
-    let (mut settings, mut load_error) = match store.load() {
-        Ok(s) => (s, None),
-        Err(e) => (Settings::default(), Some(format!("{e}; using default settings"))),
-    };
-    if let Some(e) = store.load_theme(&mut settings) {
-        load_error = Some(match load_error {
-            Some(prev) => format!("{prev}; {e}"),
-            None => e,
-        });
-    }
+    let mut load_errors = Vec::new();
+    let mut settings = store.load().unwrap_or_else(|e| {
+        load_errors.push(e);
+        Settings::default()
+    });
+    load_errors.extend(store.load_theme(&mut settings));
     if let Err(e) = features::logging::init(&settings.logging) {
-        load_error.get_or_insert(e);
+        load_errors.push(e);
     }
     log::info!("rustyfish {} starting", core::version::VERSION);
 
@@ -105,7 +102,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "rustyfish",
         options,
-        Box::new(move |cc| Ok(Box::new(wire(cc, settings, store, load_error)?))),
+        Box::new(move |cc| Ok(Box::new(wire(cc, settings, store, load_errors)?))),
     )
 }
 

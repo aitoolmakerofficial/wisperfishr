@@ -24,7 +24,7 @@ pub fn status_line(status: &AppStatus, s: &Strings) -> (Tone, String) {
         AppStatus::Recording => (Tone::Recording, s.status_recording.to_owned()),
         AppStatus::Finishing => (Tone::Busy, s.status_finishing.to_owned()),
         AppStatus::TextReady => (Tone::Done, s.status_text_ready.to_owned()),
-        AppStatus::Error(e) => (Tone::Error, e.clone()),
+        AppStatus::Error(e) => (Tone::Error, s.error(e)),
     }
 }
 
@@ -77,6 +77,10 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
 /// Empty state for the phase; returns `true` when "Settings → Models" was clicked.
 fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status: &AppStatus, height: f32) -> bool {
     let hotkey = vm.settings.as_ref().map(|st| format_hotkey(&st.hotkey.binding)).unwrap_or_default();
+    let reason = match status {
+        AppStatus::ModelsMissing(e) | AppStatus::ModelsFailed(e) | AppStatus::Error(e) => s.error(e),
+        _ => String::new(),
+    };
     let state = match status {
         AppStatus::ModelsLoading => EmptyState {
             icon: Icon::Chip,
@@ -92,17 +96,17 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
             key_hint: None,
             action: None,
         },
-        AppStatus::ModelsMissing(reason) => EmptyState {
+        AppStatus::ModelsMissing(_) => EmptyState {
             icon: Icon::Alert,
             title: s.empty_missing_title,
-            body: reason,
+            body: &reason,
             key_hint: None,
             action: Some(s.empty_missing_action),
         },
-        AppStatus::ModelsFailed(reason) => EmptyState {
+        AppStatus::ModelsFailed(_) => EmptyState {
             icon: Icon::Alert,
             title: s.empty_failed_title,
-            body: reason,
+            body: &reason,
             key_hint: None,
             action: Some(s.empty_missing_action),
         },
@@ -120,10 +124,10 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
             key_hint: None,
             action: None,
         },
-        AppStatus::Error(e) => EmptyState {
+        AppStatus::Error(_) => EmptyState {
             icon: Icon::Alert,
             title: s.empty_error_title,
-            body: e,
+            body: &reason,
             key_hint: None,
             action: None,
         },
@@ -141,15 +145,16 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::error::CoreError;
     use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
     use crate::ui::theme::style;
 
-    fn overflow(transcript: &str, height: f32) -> f32 {
+    fn overflow(transcript: &str, height: f32, lang: Lang) -> f32 {
         let ctx = egui::Context::default();
         let theme = UiTheme::new(&ThemeColors::default());
         style::install(&ctx, &theme);
-        let s = Lang::Ru.strings();
+        let s = lang.strings();
         let mut vm = ViewModel::default();
         vm.transcript = transcript.to_owned();
         let mut over = f32::MAX;
@@ -174,8 +179,10 @@ mod tests {
     fn transcript_well_stays_inside_the_panel() {
         for text in ["", "Очень красиво. Я кайфанул. Спасибо."] {
             for height in [300.0, 480.0, 760.0] {
-                let over = overflow(text, height);
-                assert!(over <= 0.5, "{over} pt over the panel (text {text:?}, height {height})");
+                for lang in Lang::ALL {
+                    let over = overflow(text, height, lang);
+                    assert!(over <= 0.5, "{over} pt over the panel (text {text:?}, height {height}, {lang:?})");
+                }
             }
         }
     }
@@ -186,13 +193,13 @@ mod tests {
         let all = [
             AppStatus::ModelsLoading,
             AppStatus::Downloading(String::new()),
-            AppStatus::ModelsMissing("x".into()),
-            AppStatus::ModelsFailed("y".into()),
+            AppStatus::ModelsMissing(CoreError::ModelFileMissing("x".into())),
+            AppStatus::ModelsFailed(CoreError::ModelLoad("y".into())),
             AppStatus::Ready,
             AppStatus::Recording,
             AppStatus::Finishing,
             AppStatus::TextReady,
-            AppStatus::Error("boom".into()),
+            AppStatus::Error(CoreError::Stt("boom".into())),
         ];
         let labels: Vec<String> = all.iter().map(|st| status_line(st, s).1).collect();
         for (i, a) in labels.iter().enumerate() {
@@ -200,7 +207,8 @@ mod tests {
                 assert_ne!(a, b);
             }
         }
-        assert_eq!(status_line(&AppStatus::Error("boom".into()), s), (Tone::Error, "boom".into()));
+        let err = CoreError::InputDeviceDisconnected("USB".into());
+        assert_eq!(status_line(&AppStatus::Error(err), s), (Tone::Error, "Микрофон отключён: USB".into()));
         assert_eq!(status_line(&AppStatus::Recording, s).0, Tone::Recording);
     }
 }

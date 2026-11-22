@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::core::error::{CoreError, HotkeyState};
 use crate::core::events::{Command, Event};
 use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
 
@@ -21,7 +22,7 @@ pub enum ModelState {
     /// A recording is running while the STT model loads.
     Waking { engine: String },
     /// Loading failed; `files_missing` tells absent files from files that did not load.
-    Failed { error: String, files_missing: bool },
+    Failed { error: CoreError, files_missing: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,15 +47,15 @@ pub enum AppStatus {
     /// Download running; the progress line.
     Downloading(String),
     /// Model files are missing; the reason.
-    ModelsMissing(String),
+    ModelsMissing(CoreError),
     /// Model files exist but failed to load; the reason.
-    ModelsFailed(String),
+    ModelsFailed(CoreError),
     Ready,
     Recording,
     Finishing,
     TextReady,
     /// The last error; the transcript is kept.
-    Error(String),
+    Error(CoreError),
 }
 
 /// Short-lived confirmations.
@@ -111,8 +112,8 @@ pub struct ViewModel {
     pub devices: Vec<String>,
     /// The input device the next recording uses (from the pipeline).
     pub active_device: ActiveDevice,
-    pub hotkey_active: bool,
-    pub hotkey_status: String,
+    /// `None` until the binder reports.
+    pub hotkey: Option<HotkeyState>,
     pub edits: Edits,
     /// Open settings window and its section.
     pub settings_window: Option<SettingsSection>,
@@ -120,7 +121,7 @@ pub struct ViewModel {
     pub widget_reset: bool,
 
     pub metrics: MetricsSnapshot,
-    last_error: Option<String>,
+    last_error: Option<CoreError>,
     notice: Option<(Notice, Instant)>,
 
     /// Recent `AudioLevel` values of the current session, newest last.
@@ -144,8 +145,7 @@ impl Default for ViewModel {
             last_rtf: None,
             devices: Vec::new(),
             active_device: ActiveDevice::default(),
-            hotkey_active: false,
-            hotkey_status: String::new(),
+            hotkey: None,
             edits: Edits::default(),
             settings_window: None,
             widget_reset: false,
@@ -267,10 +267,7 @@ impl ViewModel {
                 self.devices = names;
                 self.active_device = active;
             }
-            Event::HotkeyStatus { active, message } => {
-                self.hotkey_active = active;
-                self.hotkey_status = message;
-            }
+            Event::HotkeyStatus(state) => self.hotkey = Some(state),
             Event::SessionStarted(info) => {
                 self.session = SessionState::Recording(info);
                 self.last_error = None;
@@ -375,11 +372,13 @@ mod tests {
         let mut vm = ViewModel::default();
         assert_eq!(vm.status(), AppStatus::ModelsLoading);
         assert!(!vm.can_record());
-        vm.apply(Event::ModelsFailed { error: "no files".into(), files_missing: true });
-        assert_eq!(vm.status(), AppStatus::ModelsMissing("no files".into()));
+        let missing = CoreError::ModelFileMissing("m/encoder.onnx".into());
+        vm.apply(Event::ModelsFailed { error: missing.clone(), files_missing: true });
+        assert_eq!(vm.status(), AppStatus::ModelsMissing(missing));
         assert!(!vm.can_record());
-        vm.apply(Event::ModelsFailed { error: "bad onnx".into(), files_missing: false });
-        assert_eq!(vm.status(), AppStatus::ModelsFailed("bad onnx".into()));
+        let bad = CoreError::ModelLoad("m".into());
+        vm.apply(Event::ModelsFailed { error: bad.clone(), files_missing: false });
+        assert_eq!(vm.status(), AppStatus::ModelsFailed(bad));
         assert!(!vm.can_record());
 
         let mut vm = ready();
@@ -414,8 +413,8 @@ mod tests {
     fn errors_keep_the_transcript_and_clear_on_success() {
         let mut vm = ready();
         vm.apply(phrase("keep me"));
-        vm.apply(Event::Error("clipboard busy".into()));
-        assert_eq!(vm.status(), AppStatus::Error("clipboard busy".into()));
+        vm.apply(Event::Error(CoreError::Clipboard("busy".into())));
+        assert_eq!(vm.status(), AppStatus::Error(CoreError::Clipboard("busy".into())));
         assert_eq!(vm.transcript, "keep me");
         assert!(vm.can_record());
         vm.apply(Event::Copied);

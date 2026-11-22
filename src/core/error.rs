@@ -1,10 +1,20 @@
 use std::path::PathBuf;
 
 /// Errors shared by all layers. Messages never contain transcript text or audio (Art. 8.1).
-#[derive(Debug, thiserror::Error)]
+/// `Display` is the English text for the log; the UI shows its own translation of each variant.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum CoreError {
     #[error("config error: {0}")]
     Config(String),
+
+    #[error("could not save settings: {0}")]
+    SettingsSave(String),
+
+    #[error("theme file {}: {}; default colors are used for these", path.display(), problems.join("; "))]
+    Theme { path: PathBuf, problems: Vec<String> },
+
+    #[error("cannot open log {}: {detail}", path.display())]
+    LogOpen { path: PathBuf, detail: String },
 
     #[error("unknown {0} provider: {1}")]
     UnknownProvider(&'static str, String),
@@ -18,6 +28,27 @@ pub enum CoreError {
     #[error("failed to load VAD model from {}", .0.display())]
     VadLoad(PathBuf),
 
+    #[error("models are not loaded")]
+    ModelsNotLoaded,
+
+    #[error("pipeline is not ready; reload models")]
+    PipelineNotReady,
+
+    #[error("segmenter crashed; reload models")]
+    SegmenterCrashed,
+
+    #[error("stop recording before reloading models")]
+    BusyRecording,
+
+    #[error("no default input device")]
+    NoInputDevice,
+
+    #[error("input device not found: {0}")]
+    InputDeviceNotFound(String),
+
+    #[error("input device disconnected: {0}")]
+    InputDeviceDisconnected(String),
+
     #[error("audio device error: {0}")]
     Audio(String),
 
@@ -27,6 +58,36 @@ pub enum CoreError {
     #[error("download failed: {0}")]
     Download(String),
 
+    #[error("download incomplete: {name}: got {done} of {total} bytes")]
+    DownloadIncomplete { name: String, done: u64, total: u64 },
+
+    #[error("clipboard error: {0}")]
+    Clipboard(String),
+
+    #[error("invalid hotkey {binding:?}: {reason}")]
+    HotkeyInvalid { binding: String, reason: String },
+
+    #[error("hotkey {0} is already used by another program or is not allowed")]
+    HotkeyTaken(String),
+
+    #[cfg_attr(windows, allow(dead_code))]
+    #[error("global hotkeys are implemented only on Windows")]
+    HotkeyUnsupported,
+
     #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
+    Io(String),
+}
+
+impl From<std::io::Error> for CoreError {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e.to_string())
+    }
+}
+
+/// State of the global hotkey, published as `Event::HotkeyStatus`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HotkeyState {
+    Active,
+    Off,
+    Failed(CoreError),
 }

@@ -63,12 +63,12 @@ pub(super) fn spawn_segmenter(
                         }
                         drain(vad.as_mut(), &out);
                     }
-                    Err(e) => bus.publish(Event::Error(e.to_string())),
+                    Err(e) => bus.publish(Event::Error(e)),
                 },
                 CaptureMsg::Error(e) => {
                     // Capture is gone (e.g. the microphone was unplugged): end the session
                     // like Stop, keeping everything recognized so far.
-                    bus.publish(Event::Error(format!("audio: {e}")));
+                    bus.publish(Event::Error(e));
                     break;
                 }
             }
@@ -155,7 +155,7 @@ pub(super) fn spawn_recognizer(
                         let _ = out.send(PostIn::Phrase(p));
                     }
                     Ok(_) => {}
-                    Err(e) => bus.publish(Event::Error(e.to_string())),
+                    Err(e) => bus.publish(Event::Error(e)),
                 },
                 RecIn::End => {
                     let _ = out.send(PostIn::End);

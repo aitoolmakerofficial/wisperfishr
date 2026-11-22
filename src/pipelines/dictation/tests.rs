@@ -30,7 +30,7 @@ impl CaptureProvider for FakeCapture {
             sink.send(CaptureMsg::Frame(frame)).unwrap();
         }
         if self.fail {
-            sink.send(CaptureMsg::Error("input device disconnected: fake".into())).unwrap();
+            sink.send(CaptureMsg::Error(CoreError::InputDeviceDisconnected("fake".into()))).unwrap();
         }
         self.sink = Some(sink);
         let device_name = if self.device.is_empty() { "default".into() } else { self.device.clone() };
@@ -250,7 +250,7 @@ fn stt_error_is_reported_and_pipeline_survives() {
     wait_for(&ev, |e| matches!(e, Event::SessionStarted(_)));
     cmd.send(Command::Toggle);
     let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
-    assert!(seen.iter().any(|e| matches!(e, Event::Error(m) if m.contains("boom"))));
+    assert!(seen.iter().any(|e| matches!(e, Event::Error(CoreError::Stt(m)) if m.contains("boom"))));
     assert_eq!(phrases(&seen), ["w3"]);
 }
 
@@ -276,7 +276,7 @@ fn start_before_models_is_rejected_without_crash() {
     super::spawn(Settings::default(), f, bus, rx).unwrap();
     wait_for(&events, |e| matches!(e, Event::ModelsFailed { .. }));
     cmd.send(Command::Start);
-    wait_for(&events, |e| matches!(e, Event::Error(m) if m.contains("not loaded")));
+    wait_for(&events, |e| matches!(e, Event::Error(CoreError::ModelsNotLoaded)));
 }
 
 #[test]
@@ -332,7 +332,7 @@ fn unplugged_microphone_ends_the_session_and_keeps_the_text() {
     cmd.send(Command::Start);
     // No Stop: the capture error ends the session by itself.
     let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
-    assert!(seen.iter().any(|e| matches!(e, Event::Error(m) if m.contains("disconnected"))));
+    assert!(seen.iter().any(|e| matches!(e, Event::Error(CoreError::InputDeviceDisconnected(_)))));
     assert_eq!(transcript(&seen).as_deref(), Some("w1 w2"));
     // The pipeline is idle and ready again.
     assert_eq!(session_device(&cmd, &ev), "default");
@@ -410,7 +410,7 @@ fn failed_wake_reports_and_ends_the_session() {
     let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
     assert!(seen.iter().any(|e| matches!(e, Event::ModelsFailed { .. })), "{seen:?}");
     cmd.send(Command::Start);
-    wait_for(&ev, |e| matches!(e, Event::Error(m) if m.contains("not loaded")));
+    wait_for(&ev, |e| matches!(e, Event::Error(CoreError::ModelsNotLoaded)));
 }
 
 #[test]
