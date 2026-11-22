@@ -108,6 +108,12 @@ impl eframe::App for RustyfishApp {
         let s = lang.strings();
         let vm = &mut self.vm;
 
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            floating_widget::show(&ctx, vm, theme, s, &mut self.widget, &mut out);
+            self.send_all(out);
+            return;
+        }
+
         egui::Panel::top("header").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
             header::show(ui, vm, theme, s);
         });
