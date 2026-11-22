@@ -97,7 +97,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(format!("rustyfish {}", core::version::RELEASE))
-            .with_inner_size([760.0, 560.0]),
+            .with_inner_size([940.0, 760.0]),
         ..Default::default()
     };
     eframe::run_native(

@@ -4,5 +4,6 @@ mod app;
 mod components;
 mod theme;
 mod view_model;
+mod widgets;
 
 pub use app::RustyfishApp;

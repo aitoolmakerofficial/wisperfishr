@@ -39,6 +39,14 @@ pub fn theme() -> UiTheme {
             radius_panel: 12.0,
             stroke: 1.0,
             focus_stroke: 2.0,
+            icon: 16.0,
+            icon_stroke: 1.5,
+            toggle_width: 40.0,
+            toggle_height: 22.0,
+            meter_bar: 2.0,
+            meter_width: 240.0,
+            path_field_width: 420.0,
+            select_width: 200.0,
         },
     }
 }

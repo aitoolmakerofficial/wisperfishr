@@ -12,6 +12,7 @@ use crate::core::types::ThemeColors;
 use super::components::{controls, download_dialog, settings_panel, status_bar, transcript};
 use super::theme::{style, UiTheme};
 use super::view_model::ViewModel;
+use super::widgets::frame;
 
 pub struct RustyfishApp {
     events: Receiver<Event>,
@@ -61,22 +62,20 @@ impl eframe::App for RustyfishApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let mut out = Vec::new();
         let ctx = ui.ctx().clone();
-        download_dialog::show(&ctx, &mut self.vm, &mut out);
-
         let theme = &self.theme;
-        egui::Panel::top("controls").show(ui, |ui| {
-            ui.add_space(theme.spacing.xs);
+        download_dialog::show(&ctx, &mut self.vm, theme, &mut out);
+
+        egui::Panel::top("controls").frame(frame::panel(theme)).show(ui, |ui| {
             controls::show(ui, &self.vm, theme, &mut out);
             ui.add_space(theme.spacing.xs);
             settings_panel::show(ui, &mut self.vm, theme, &mut out);
-            ui.add_space(theme.spacing.xs);
         });
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.add_space(theme.spacing.xs);
+        egui::Panel::bottom("status").frame(frame::panel(theme)).show(ui, |ui| {
             status_bar::show(ui, &self.vm, theme);
-            ui.add_space(theme.spacing.xs);
         });
-        egui::CentralPanel::default().show(ui, |ui| transcript::show(ui, &self.vm));
+        egui::CentralPanel::default()
+            .frame(frame::panel(theme))
+            .show(ui, |ui| transcript::show(ui, &self.vm, theme));
 
         self.send_all(out);
         // Keep metrics and indicators fresh.

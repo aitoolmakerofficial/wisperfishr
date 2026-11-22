@@ -90,4 +90,16 @@ pub struct Geometry {
     pub stroke: f32,
     /// Keyboard focus and text cursor.
     pub focus_stroke: f32,
+    /// Side of a painted icon.
+    pub icon: f32,
+    /// Stroke of painted icons.
+    pub icon_stroke: f32,
+    pub toggle_width: f32,
+    pub toggle_height: f32,
+    /// Width of one level-meter bar; bars repeat every `spacing.xs`.
+    pub meter_bar: f32,
+    pub meter_width: f32,
+    /// Width of path fields (model paths).
+    pub path_field_width: f32,
+    pub select_width: f32,
 }
