@@ -1,6 +1,6 @@
 [package]
 name = "rustyfish"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.85"
 description = "CPU-only offline speech-to-text desktop app (Parakeet TDT via sherpa-onnx)"
