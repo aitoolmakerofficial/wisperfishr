@@ -4,10 +4,6 @@
 //! It is an immediate egui viewport, so it shares the main window's state and keeps working
 //! while the main window is minimized. Drag anywhere to move it; the position is saved once
 //! the window has stayed put for a moment. Clicking the mark brings the main window back.
-//!
-//! The window is opaque and filled edge to edge: its rounded corners and outline come from
-//! Windows 11 itself. A transparent window with our own rounded card does not work here (wgpu
-//! fills the corners black) and doubles the outline Windows already draws.
 
 use std::time::{Duration, Instant};
 
@@ -57,6 +53,19 @@ pub fn home_position(main: Option<Rect>, monitor: Option<Vec2>, size: Vec2, offs
     match monitor {
         Some(mon) => egui::pos2(pos.x.clamp(0.0, (mon.x - size.x).max(0.0)), pos.y.clamp(0.0, (mon.y - size.y).max(0.0))),
         None => pos,
+    }
+}
+
+/// The visible window in client coordinates (winit offsets an undecorated window's client).
+pub fn visible_rect(client: Rect, inner: Option<Rect>, outer: Option<Rect>) -> Rect {
+    const MAX_SHIFT: f32 = 2.0;
+    match (inner, outer) {
+        (Some(inner), Some(outer)) => {
+            let window = outer.translate(client.min - inner.min);
+            let shift = [window.left() - client.left(), window.top() - client.top(), window.right() - client.right(), window.bottom() - client.bottom()];
+            if shift.iter().all(|d| d.abs() <= MAX_SHIFT) { window } else { client }
+        }
+        _ => client,
     }
 }
 
@@ -131,13 +140,13 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
             }
         }
 
-        let rect = ui.max_rect();
-        let card = ui.interact(rect, ui.scope_id().with("widget_card"), Sense::click_and_drag());
+        let client = ui.max_rect();
+        let card = ui.interact(client, ui.scope_id().with("widget_card"), Sense::click_and_drag());
         if card.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
         }
-        // Edge to edge, no own corners or outline: Windows rounds and outlines the window.
-        ui.painter().rect_filled(rect, 0.0, p.surface);
+        ui.painter().rect_filled(client, 0.0, p.surface);
+        let rect = ui.input(|i| visible_rect(client, i.viewport().inner_rect, i.viewport().outer_rect));
 
         // Mark: brings the main window back.
         let side = rect.height() - sp.sm * 2.0;
@@ -209,6 +218,20 @@ mod tests {
         let main = Rect::from_min_size(egui::pos2(1800.0, 1000.0), egui::vec2(940.0, 760.0));
         let p = home_position(Some(main), Some(egui::vec2(1920.0, 1080.0)), SIZE, 96.0);
         assert_eq!(p, egui::pos2(1620.0, 1024.0));
+    }
+
+    #[test]
+    fn layout_follows_the_visible_window() {
+        let client = Rect::from_min_size(Pos2::ZERO, SIZE);
+        let outer = Rect::from_min_size(egui::pos2(2243.0, 527.0), SIZE);
+        let inner = Rect::from_min_size(egui::pos2(2243.0, 528.0), SIZE);
+        let seen = visible_rect(client, Some(inner), Some(outer));
+        assert_eq!(seen, Rect::from_min_size(egui::pos2(0.0, -1.0), SIZE));
+        assert_eq!(seen.top() + 8.0 + inner.top(), outer.top() + 8.0);
+        assert_eq!(visible_rect(client, Some(inner), Some(inner)), client);
+        assert_eq!(visible_rect(client, None, Some(outer)), client);
+        let framed = Rect::from_min_max(egui::pos2(2235.0, 497.0), egui::pos2(2551.0, 591.0));
+        assert_eq!(visible_rect(client, Some(inner), Some(framed)), client);
     }
 
     #[test]

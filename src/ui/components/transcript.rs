@@ -37,8 +37,6 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
     });
 
     frame::inset(theme).show(ui, |ui| {
-        // The footer is laid out first, from the bottom; the text gets exactly what is left, so
-        // the well never outgrows the panel whatever the footer's real height is.
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             frame::footer_row(ui, theme.geometry.control_small, |ui| {
                 let (words, chars) = text_counts(&vm.transcript);
@@ -147,8 +145,6 @@ mod tests {
     use crate::ui::i18n::Lang;
     use crate::ui::theme::style;
 
-    /// How far the transcript block reaches into the panel's bottom margin (or past it), in a
-    /// window of `height` that is all central panel.
     fn overflow(transcript: &str, height: f32) -> f32 {
         let ctx = egui::Context::default();
         let theme = UiTheme::new(&ThemeColors::default());
@@ -157,7 +153,6 @@ mod tests {
         let mut vm = ViewModel::default();
         vm.transcript = transcript.to_owned();
         let mut over = f32::MAX;
-        // The second pass sees the sizes egui remembered from the first one.
         for _ in 0..2 {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(940.0, height))),
@@ -166,11 +161,10 @@ mod tests {
             let mut frame_out = ctx.run_ui(input, |ui| {
                 egui::CentralPanel::default().frame(frame::panel(&theme)).show(ui, |ui| {
                     show(ui, &mut vm, &theme, s);
-                    // Not `max_rect()`: egui grows it to whatever the content took.
+                    // egui grows max_rect() to the content.
                     over = ui.min_rect().bottom() - (height - theme.spacing.md);
                 });
             });
-            // No renderer here: drop the font texture updates.
             frame_out.textures_delta.clear();
         }
         over
@@ -178,7 +172,6 @@ mod tests {
 
     #[test]
     fn transcript_well_stays_inside_the_panel() {
-        // Was 14 pt over: the footer was reserved by a guess smaller than its real height.
         for text in ["", "Очень красиво. Я кайфанул. Спасибо."] {
             for height in [300.0, 480.0, 760.0] {
                 let over = overflow(text, height);

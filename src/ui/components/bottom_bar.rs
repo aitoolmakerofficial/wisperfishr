@@ -1,6 +1,4 @@
-//! Bottom bar, one row: Copy, Clear and short notices on the left; the version and the metrics
-//! on the right. No engine line or hotkey footer (decision of the operator); the hotkey is
-//! shown in the empty state and in the settings.
+//! Bottom bar: Copy, Clear, notices, the version and the metrics.
 
 use std::time::Instant;
 
