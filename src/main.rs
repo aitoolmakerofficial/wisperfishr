@@ -86,11 +86,11 @@ fn main() -> eframe::Result {
     if let Err(e) = features::logging::init(&settings.logging) {
         load_error.get_or_insert(e);
     }
-    log::info!("rustyfish {} starting", env!("CARGO_PKG_VERSION"));
+    log::info!("rustyfish {} starting", core::version::VERSION);
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("rustyfish")
+            .with_title(format!("rustyfish {}", core::version::RELEASE))
             .with_inner_size([760.0, 560.0]),
         ..Default::default()
     };

@@ -36,7 +36,12 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel) {
         ))
         .on_hover_text("RTF = decode time / audio duration; below 1 is faster than real time.");
     });
-    if !vm.status.is_empty() {
-        ui.weak(&vm.status);
-    }
+    ui.horizontal_wrapped(|ui| {
+        if !vm.status.is_empty() {
+            ui.weak(&vm.status);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.weak(format!("v{}", crate::core::version::VERSION));
+        });
+    });
 }

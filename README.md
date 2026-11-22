@@ -48,6 +48,22 @@ copy config.example.toml config.toml   # edit paths
 If model or VAD files are missing, the window lists them with URLs and downloads them
 only after you press **Download**. No other network access.
 
+## Versioning
+
+[Semantic Versioning](https://semver.org/). The single source is `version` in `Cargo.toml`;
+`build.rs` embeds the build version shown in the window title, status bar and log:
+
+| Build | Version |
+|---|---|
+| release commit (tag `vX.Y.Z`), clean tree | `0.2.0` |
+| 3 commits after the release | `0.2.0+3.g1a2b3c4` |
+| uncommitted changes | `.dirty` suffix, e.g. `0.2.0+3.g1a2b3c4.dirty` |
+
+Release (clean tree, `SHERPA_ONNX_LIB_DIR` set): `.\scripts\release.ps1 -Bump patch|minor|major`.
+It bumps `Cargo.toml`, turns "Unreleased" in `CHANGELOG.md` into the version, builds and tests,
+commits `release: vX.Y.Z`, tags `vX.Y.Z`, rebuilds and copies `rustyfish-X.Y.Z-win-x64.exe`
+to `-OutDir` (default `target\dist`).
+
 ## Tests
 
 `cargo test` covers code only: bus, pipeline on fake providers, view model, config v1→v2

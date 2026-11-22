@@ -8,3 +8,4 @@ pub mod error;
 pub mod events;
 pub mod interfaces;
 pub mod types;
+pub mod version;

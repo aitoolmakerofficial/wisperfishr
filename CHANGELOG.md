@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to rustyfish. Format: [Keep a Changelog](https://keepachangelog.com/),
+versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turns
+"Unreleased" into the new version section.
+
+## [Unreleased]
+
+### Changed
+- Architecture refactor per the constitution: `core/` (all interfaces), feature providers,
+  `pipelines/dictation` as the single command entry point, event bus with listeners,
+  UI as view model + components.
+- Auto-copy copies the whole transcript once after Stop, never per phrase.
+- `config.toml` format v2 (one section per feature); v1 is migrated with a `.bak` backup.
+
+### Added
+- Build version embedded in the binary (window title, status bar, log); release script.
+- Global start/stop hotkey (default Ctrl+Shift+Space), works while minimized.
+- Clear-on-start toggle.
+- Sound cues: tick after copying, double tone on errors.
+- Technical file log (`rustyfish.log`), never containing transcript text or audio.
+
+### Fixed
+- Audio buffer xruns from the capture device no longer count as errors (no error sound
+  after every phrase).
+
+## [0.1.0] - 2026-11-21
+
+### Added
+- MVP: CPU-only offline speech-to-text with Parakeet TDT 0.6B v3 (int8) via sherpa-onnx,
+  Silero VAD segmentation for unlimited-length dictation, egui window, model download after
+  confirmation, CPU/RAM/RTF metrics, offline build via `SHERPA_ONNX_LIB_DIR`.
