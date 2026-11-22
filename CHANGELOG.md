@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-22
+
 ### Added
 - Interface in German, Greek and Slovak (`[ui] language` = `de`, `el`, `sk`), next to Russian
   and English; switches in Settings → Language without restart.
