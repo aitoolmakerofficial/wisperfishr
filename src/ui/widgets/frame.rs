@@ -35,6 +35,19 @@ pub fn inset(theme: &UiTheme) -> Frame {
         .inner_margin(margin(theme.spacing.md, theme.spacing.md))
 }
 
+/// Full-width row of exactly `height`, items centered vertically. Meant for footers laid out
+/// first in a `bottom_up` layout, so the content above gets exactly the space that is left;
+/// unlike `ui.horizontal`, the height does not follow `interact_size`.
+pub fn footer_row<R>(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let size = egui::vec2(ui.available_width(), height);
+    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_size(size);
+        ui.set_max_height(height);
+        add(ui)
+    })
+    .inner
+}
+
 /// Section title on the left, `right` content aligned to the right.
 pub fn section_header(
     ui: &mut egui::Ui,

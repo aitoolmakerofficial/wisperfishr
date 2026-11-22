@@ -128,9 +128,6 @@ pub struct Strings {
     pub metric_ram: &'static str,
     pub metric_rtf: &'static str,
     pub metrics_hint: &'static str,
-    pub footer_local: &'static str,
-    pub footer_hotkey: &'static str,
-    pub footer_hotkey_off: &'static str,
 
     // Download dialog
     pub download_title: &'static str,
@@ -214,6 +211,8 @@ pub struct SettingsStrings {
 
     pub widget: &'static str,
     pub widget_desc: &'static str,
+    pub widget_enabled: &'static str,
+    pub widget_enabled_desc: &'static str,
     pub always_on_top: &'static str,
     pub always_on_top_desc: &'static str,
 }

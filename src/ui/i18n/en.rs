@@ -53,9 +53,6 @@ pub static STRINGS: Strings = Strings {
     metric_ram: "RAM",
     metric_rtf: "RTF",
     metrics_hint: "CPU is % of all logical cores. RTF = decode time / speech duration; below 1 is faster than real time.",
-    footer_local: "Local, offline",
-    footer_hotkey: "Record",
-    footer_hotkey_off: "Hotkey off",
 
     download_title: "Model files missing",
     download_question: "These files are not on disk. Download them now?",
@@ -134,6 +131,8 @@ pub static STRINGS: Strings = Strings {
 
         widget: "Widget",
         widget_desc: "A small window with the record button and the audio level. Toggled by the button next to the language.",
+        widget_enabled: "Show the widget",
+        widget_enabled_desc: "A small window with recording. Stays on the next time the app starts.",
         always_on_top: "Always on top",
         always_on_top_desc: "The widget stays above other windows.",
     },

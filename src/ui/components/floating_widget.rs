@@ -4,6 +4,10 @@
 //! It is an immediate egui viewport, so it shares the main window's state and keeps working
 //! while the main window is minimized. Drag anywhere to move it; the position is saved once
 //! the window has stayed put for a moment. Clicking the mark brings the main window back.
+//!
+//! The window is opaque and filled edge to edge: its rounded corners and outline come from
+//! Windows 11 itself. A transparent window with our own rounded card does not work here (wgpu
+//! fills the corners black) and doubles the outline Windows already draws.
 
 use std::time::{Duration, Instant};
 
@@ -104,7 +108,6 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
         .with_position(win.target.unwrap_or_else(home))
         .with_decorations(false)
         .with_resizable(false)
-        .with_transparent(true)
         .with_taskbar(false)
         .with_window_level(level);
 
@@ -133,7 +136,8 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
         if card.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
         }
-        ui.painter().rect(rect.shrink(g.stroke / 2.0), corner(g.radius_panel), p.surface, Stroke::new(g.stroke, p.border), StrokeKind::Inside);
+        // Edge to edge, no own corners or outline: Windows rounds and outlines the window.
+        ui.painter().rect_filled(rect, 0.0, p.surface);
 
         // Mark: brings the main window back.
         let side = rect.height() - sp.sm * 2.0;

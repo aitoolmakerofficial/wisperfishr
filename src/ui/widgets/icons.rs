@@ -21,7 +21,6 @@ pub enum Icon {
     Check,
     Alert,
     Info,
-    Shield,
     Keyboard,
     Sliders,
     Language,
@@ -36,7 +35,7 @@ pub enum Icon {
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 21] = [
+    pub const ALL: [Icon; 20] = [
         Icon::Logo,
         Icon::Mic,
         Icon::Stop,
@@ -50,7 +49,6 @@ impl Icon {
         Icon::Check,
         Icon::Alert,
         Icon::Info,
-        Icon::Shield,
         Icon::Keyboard,
         Icon::Sliders,
         Icon::Language,
@@ -215,10 +213,6 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
         Icon::Check => vec![line(&[(3.0, 8.5), (6.5, 12.0), (13.0, 4.5)])],
         Icon::Alert => vec![ring(8.0, 8.0, 6.5), line(&[(8.0, 4.5), (8.0, 9.0)]), dot(8.0, 11.5, 0.9)],
         Icon::Info => vec![ring(8.0, 8.0, 6.5), line(&[(8.0, 7.5), (8.0, 11.5)]), dot(8.0, 5.0, 0.9)],
-        Icon::Shield => vec![
-            closed(&[(8.0, 1.5), (13.5, 3.5), (13.0, 9.0), (8.0, 14.5), (3.0, 9.0), (2.5, 3.5)]),
-            line(&[(5.5, 8.0), (7.3, 9.8), (10.5, 6.2)]),
-        ],
         Icon::Keyboard => {
             let mut v = vec![
                 Shape::rect_stroke(
