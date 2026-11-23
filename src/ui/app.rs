@@ -120,7 +120,7 @@ impl eframe::App for RustyfishApp {
         egui::Panel::top("action_bar").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
             action_bar::show(ui, vm, theme, s, &mut out);
         });
-        egui::Panel::bottom("bottom_bar").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
+        egui::Panel::bottom("bottom_bar").resizable(false).show_separator_line(false).frame(frame::panel(theme)).show(ui, |ui| {
             bottom_bar::show(ui, vm, theme, s, &mut out);
         });
         egui::CentralPanel::default().frame(frame::panel(theme)).show(ui, |ui| {

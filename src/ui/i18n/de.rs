@@ -101,6 +101,8 @@ pub static STRINGS: Strings = Strings {
         auto_copy_desc: "Beim Beenden der Aufnahme wird das gesamte Transkript in die Zwischenablage kopiert.",
         clear_on_start: "Text bei neuer Aufnahme löschen",
         clear_on_start_desc: "Beim Start einer neuen Aufnahme wird das vorherige Transkript gelöscht.",
+        background_art: "Hintergrundillustration",
+        background_art_desc: "Ein dezenter Koi-Karpfen hinter dem Transkript.",
         sounds: "Signaltöne",
         sounds_desc: "Dezente Signaltöne, die nicht ablenken.",
         sound_on_copied: "Signalton nach dem Kopieren",
