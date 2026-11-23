@@ -8,7 +8,6 @@ use eframe::egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
-    Logo,
     Mic,
     Stop,
     Copy,
@@ -37,8 +36,7 @@ pub enum Icon {
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 21] = [
-        Icon::Logo,
+    pub const ALL: [Icon; 20] = [
         Icon::Mic,
         Icon::Stop,
         Icon::Copy,
@@ -111,23 +109,6 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
     let ring = |x: f32, y: f32, r: f32| Shape::circle_stroke(g.p(x, y), g.r(r), s);
 
     match icon {
-        Icon::Logo => {
-            // Hexagon with a small fish inside.
-            let hex: Vec<(f32, f32)> = (0..6)
-                .map(|i| {
-                    let a = -PI / 2.0 + i as f32 * TAU / 6.0;
-                    (8.0 + 7.0 * a.cos(), 8.0 + 7.0 * a.sin())
-                })
-                .collect();
-            let mut body = g.arc(7.5, 10.5, 4.2, -PI * 0.83, -PI * 0.17);
-            body.extend(g.arc(7.5, 5.5, 4.2, PI * 0.17, PI * 0.83));
-            vec![
-                closed(&hex),
-                Shape::closed_line(body, s),
-                closed(&[(11.0, 8.0), (13.0, 6.3), (13.0, 9.7)]),
-                dot(5.6, 7.6, 0.7),
-            ]
-        }
         Icon::Mic => {
             let cup = g.arc(8.0, 7.5, 4.5, 0.0, PI);
             vec![

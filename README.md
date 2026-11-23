@@ -1,6 +1,8 @@
-# rustyfish
+# WhisperFish R
 
-CPU-only offline speech-to-text desktop app. Parakeet TDT 0.6B v3 or Qwen3-ASR 0.6B (int8) via sherpa-onnx,
+<p align="center"><img src="assets/brand/whisperfish-r-readme.png" alt="WhisperFish R" width="256"></p>
+
+WhisperFish R is a CPU-only offline speech-to-text desktop app. Parakeet TDT 0.6B v3 or Qwen3-ASR 0.6B (int8) via sherpa-onnx,
 Silero VAD for segmenting unlimited-length speech, egui UI.
 
 Architecture rules: `features/architecture-refactoring/README.md` in the spec repository
@@ -26,6 +28,13 @@ src/
 - Reactions are bus listeners: auto-copy (once, after Stop), sound cues, file log, settings saver,
   hotkey binder, model downloader.
 - Switching a provider is one line in `config.toml` (`provider = "..."`).
+
+## Brand assets
+
+`assets/brand/`: `whisperfish-r.ico` (executable icon, linked by `build.rs` with `rc.exe` from the
+Windows SDK together with the WhisperFish R version information), `whisperfish-r-256.png` (window
+icon), `whisperfish-r-mark.svg` (the in-app mark, recolored from the theme accent at runtime) and
+`whisperfish-r-readme.png`. File, crate and executable names stay `rustyfish`.
 
 ## Build (no network during build)
 

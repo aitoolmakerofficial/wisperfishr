@@ -6,6 +6,15 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Changed
+- The application is called WhisperFish R in the interface, the window title and the executable's
+  version information; files, the executable and the config keep the name rustyfish.
+- New mark: the WhisperFish R shield, an SVG recolored from the theme accent, in the header and
+  the floating widget.
+
+### Added
+- Executable, window and taskbar icon.
+
 ## [1.3.0] - 2026-11-23
 
 ### Added

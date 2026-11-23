@@ -3,7 +3,7 @@ use super::{ErrorStrings, Lang, SettingsStrings, Strings};
 pub static STRINGS: Strings = Strings {
     lang: Lang::De,
 
-    app_name: "RustyFish",
+    app_name: "WhisperFish R",
     tagline: "Private Spracherkennung",
     settings: "Einstellungen",
 
@@ -14,8 +14,8 @@ pub static STRINGS: Strings = Strings {
     widget_show: "Widget anzeigen",
     widget_hide: "Widget ausblenden",
     widget_reset_hint: "Doppelklicken, um das Widget zum Hauptfenster zurückzuholen",
-    widget_title: "RustyFish-Widget",
-    widget_open_main: "RustyFish öffnen",
+    widget_title: "WhisperFish R – Widget",
+    widget_open_main: "WhisperFish R öffnen",
 
     status_models_loading: "Modell wird geladen…",
     status_models_missing: "Modelldateien nicht gefunden",
@@ -38,7 +38,7 @@ pub static STRINGS: Strings = Strings {
     empty_missing_title: "Modelldateien nicht gefunden",
     empty_missing_action: "Einstellungen → Modelle",
     empty_failed_title: "Modell konnte nicht geladen werden",
-    empty_ready_title: "Einfach sprechen – RustyFish erledigt den Rest",
+    empty_ready_title: "Einfach sprechen – WhisperFish R erledigt den Rest",
     empty_ready_body: "Klicken Sie auf „Aufnahme starten“ oder verwenden Sie das Tastenkürzel. Nach jeder Sprechpause erscheint hier der erkannte Text.",
     empty_recording_title: "Aufnahme läuft…",
     empty_recording_body: "Nach der ersten Sprechpause erscheint hier der Text.",
@@ -57,7 +57,7 @@ pub static STRINGS: Strings = Strings {
     metrics_hint: "Die CPU-Auslastung bezieht sich auf alle logischen Prozessorkerne. RTF = Verarbeitungszeit ÷ Sprechdauer; Werte unter 1 sind schneller als Echtzeit.",
 
     download_question: "Diese Dateien sind auf Ihrem Gerät nicht vorhanden. Möchten Sie sie jetzt herunterladen?",
-    download_network_note: "RustyFish stellt nur zum Herunterladen dieser Dateien eine Internetverbindung her.",
+    download_network_note: "WhisperFish R stellt nur zum Herunterladen dieser Dateien eine Internetverbindung her.",
     download: "Herunterladen",
     cancel: "Abbrechen",
 

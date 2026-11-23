@@ -92,13 +92,15 @@ fn main() -> eframe::Result {
     log::info!("rustyfish {} starting", core::version::VERSION);
 
     let (size, min_size) = ui::window_sizes();
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(format!("rustyfish {}", core::version::RELEASE))
-            .with_inner_size(size)
-            .with_min_inner_size(min_size),
-        ..Default::default()
-    };
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(format!("WhisperFish R {}", core::version::RELEASE))
+        .with_inner_size(size)
+        .with_min_inner_size(min_size);
+    match eframe::icon_data::from_png_bytes(include_bytes!("../assets/brand/whisperfish-r-256.png")) {
+        Ok(icon) => viewport = viewport.with_icon(icon),
+        Err(e) => log::warn!("window icon: {e}"),
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "rustyfish",
         options,

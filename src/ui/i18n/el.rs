@@ -3,7 +3,7 @@ use super::{ErrorStrings, Lang, SettingsStrings, Strings};
 pub static STRINGS: Strings = Strings {
     lang: Lang::El,
 
-    app_name: "RustyFish",
+    app_name: "WhisperFish R",
     tagline: "Απομαγνητοφώνηση στη συσκευή σας",
     settings: "Ρυθμίσεις",
 
@@ -14,8 +14,8 @@ pub static STRINGS: Strings = Strings {
     widget_show: "Εμφάνιση μικρού παραθύρου",
     widget_hide: "Απόκρυψη μικρού παραθύρου",
     widget_reset_hint: "Διπλό κλικ για επαναφορά του μικρού παραθύρου δίπλα στο κύριο",
-    widget_title: "Μικρό παράθυρο RustyFish",
-    widget_open_main: "Άνοιγμα του RustyFish",
+    widget_title: "Μικρό παράθυρο WhisperFish R",
+    widget_open_main: "Άνοιγμα του WhisperFish R",
 
     status_models_loading: "Φόρτωση μοντέλου…",
     status_models_missing: "Δεν βρέθηκαν τα αρχεία του μοντέλου",
@@ -38,7 +38,7 @@ pub static STRINGS: Strings = Strings {
     empty_missing_title: "Δεν βρέθηκαν τα αρχεία του μοντέλου",
     empty_missing_action: "Ρυθμίσεις → Μοντέλα",
     empty_failed_title: "Δεν ήταν δυνατή η φόρτωση του μοντέλου",
-    empty_ready_title: "Εσείς μιλάτε — το RustyFish αναλαμβάνει τα υπόλοιπα",
+    empty_ready_title: "Εσείς μιλάτε — το WhisperFish R αναλαμβάνει τα υπόλοιπα",
     empty_ready_body: "Πατήστε «Έναρξη εγγραφής» ή χρησιμοποιήστε τη συντόμευση πληκτρολογίου. Το κείμενο θα εμφανίζεται εδώ μετά από κάθε παύση στην ομιλία.",
     empty_recording_title: "Σας ακούμε…",
     empty_recording_body: "Το κείμενο θα εμφανιστεί μετά την πρώτη παύση στην ομιλία.",
@@ -57,7 +57,7 @@ pub static STRINGS: Strings = Strings {
     metrics_hint: "Η χρήση CPU υπολογίζεται ως ποσοστό όλων των λογικών πυρήνων. RTF = χρόνος επεξεργασίας ÷ διάρκεια ομιλίας· τιμή κάτω από 1 σημαίνει ταχύτερη επεξεργασία από τον πραγματικό χρόνο.",
 
     download_question: "Τα απαραίτητα αρχεία δεν υπάρχουν στη συσκευή σας. Θέλετε να τα κατεβάσετε τώρα;",
-    download_network_note: "Το RustyFish συνδέεται στο διαδίκτυο μόνο για τη λήψη αυτών των αρχείων.",
+    download_network_note: "Το WhisperFish R συνδέεται στο διαδίκτυο μόνο για τη λήψη αυτών των αρχείων.",
     download: "Λήψη",
     cancel: "Ακύρωση",
 
