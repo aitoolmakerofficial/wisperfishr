@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-11-23
+
 ### Changed
 - The release executable is named `WhisperFish-R-X.Y.Z-win-x64.exe`.
 
