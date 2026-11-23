@@ -74,7 +74,7 @@ catalog; **Install** lists the missing files with URLs and downloads them only a
 
 Release (clean tree, `SHERPA_ONNX_LIB_DIR` set): `.\scripts\release.ps1 -Bump patch|minor|major`.
 It bumps `Cargo.toml`, turns "Unreleased" in `CHANGELOG.md` into the version, builds and tests,
-commits `release: vX.Y.Z`, tags `vX.Y.Z`, rebuilds and copies `rustyfish-X.Y.Z-win-x64.exe`
+commits `release: vX.Y.Z`, tags `vX.Y.Z`, rebuilds and copies `WhisperFish-R-X.Y.Z-win-x64.exe`
 to `-OutDir` (default `target\dist`).
 
 ## Tests
