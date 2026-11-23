@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-23
+
 ### Changed
 - The application is called WhisperFish R in the interface, the window title and the executable's
   version information; files, the executable and the config keep the name rustyfish.
