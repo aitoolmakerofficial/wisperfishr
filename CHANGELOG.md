@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-23
+
 ### Added
 - A faint golden koi carp engraving behind the transcript, in the new `illustration` theme color;
   Settings → General → Background illustration turns it off (`[ui] background_art`).
