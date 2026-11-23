@@ -10,7 +10,7 @@
   Requires: clean git tree, cargo in PATH, SHERPA_ONNX_LIB_DIR set (offline build).
   Steps: bump Cargo.toml -> build + test -> CHANGELOG "Unreleased" becomes the version ->
   commit "release: vX.Y.Z" -> annotated tag vX.Y.Z -> rebuild (embeds the clean version) ->
-  copy exe to OutDir as rustyfish-X.Y.Z-win-x64.exe.
+  copy exe to OutDir as WhisperFish-R-X.Y.Z-win-x64.exe.
 #>
 param(
     [Parameter(Mandatory = $true)][ValidateSet('patch', 'minor', 'major', 'resume')][string]$Bump,
@@ -137,6 +137,6 @@ Invoke-Checked 'release build' { cargo build --release --offline }
 
 $out = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $repo $OutDir }
 New-Item -ItemType Directory -Force $out | Out-Null
-$exe = Join-Path $out "rustyfish-$new-win-x64.exe"
+$exe = Join-Path $out "WhisperFish-R-$new-win-x64.exe"
 Copy-Item (Join-Path $repo 'target\release\rustyfish.exe') $exe -Force
 Write-Host "released $tag -> $exe"
