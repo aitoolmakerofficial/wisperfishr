@@ -1,4 +1,4 @@
-//! Header: logo, product name and tagline; model status chip and the settings gear.
+//! Header: the mark, product name and tagline; model status chip and the settings gear.
 
 use eframe::egui::{self, RichText, Sense, Stroke, StrokeKind};
 
@@ -7,6 +7,7 @@ use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
+use crate::ui::widgets::mark;
 use crate::ui::widgets::state::corner;
 use crate::ui::widgets::status_badge::{self, Tone};
 
@@ -15,8 +16,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(g.control_default, g.control_default), Sense::hover());
         ui.painter().rect(rect, corner(g.radius_control), p.accent_soft, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
-        let logo = egui::Rect::from_center_size(rect.center(), egui::vec2(g.icon * 1.5, g.icon * 1.5));
-        icons::paint(ui.painter(), logo, mark_icon(vm), p.accent, g.icon_stroke);
+        paint_mark(ui, rect, vm, theme);
 
         ui.add_space(sp.xs);
         ui.vertical(|ui| {
@@ -57,8 +57,15 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
 }
 
 /// The app mark, or a sleep sign while the STT model is unloaded.
-pub fn mark_icon(vm: &ViewModel) -> Icon {
-    if vm.models_sleeping() { Icon::Sleep } else { Icon::Logo }
+/// The WhisperFish R mark inside `frame`, or the sleep icon while the models are unloaded.
+pub fn paint_mark(ui: &egui::Ui, frame: egui::Rect, vm: &ViewModel, theme: &UiTheme) {
+    let (g, p) = (&theme.geometry, &theme.palette);
+    if vm.models_sleeping() {
+        let icon = egui::Rect::from_center_size(frame.center(), egui::vec2(g.icon * 1.5, g.icon * 1.5));
+        icons::paint(ui.painter(), icon, Icon::Sleep, p.accent, g.icon_stroke);
+    } else {
+        mark::paint(ui, frame.shrink(g.stroke * 2.0), p);
+    }
 }
 
 /// `parakeet-tdt-0.6b-v3 (int8, sherpa-onnx, CPU)` → `parakeet-tdt-0.6b-v3`.

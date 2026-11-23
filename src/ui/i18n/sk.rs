@@ -3,7 +3,7 @@ use super::{ErrorStrings, Lang, SettingsStrings, Strings};
 pub static STRINGS: Strings = Strings {
     lang: Lang::Sk,
 
-    app_name: "RustyFish",
+    app_name: "WhisperFish R",
     tagline: "Súkromný prepis reči",
     settings: "Nastavenia",
 
@@ -14,8 +14,8 @@ pub static STRINGS: Strings = Strings {
     widget_show: "Zobraziť miniokno",
     widget_hide: "Skryť miniokno",
     widget_reset_hint: "Dvojitým kliknutím vrátite miniokno k hlavnému oknu",
-    widget_title: "Miniokno RustyFish",
-    widget_open_main: "Otvoriť RustyFish",
+    widget_title: "Miniokno WhisperFish R",
+    widget_open_main: "Otvoriť WhisperFish R",
 
     status_models_loading: "Načítava sa model…",
     status_models_missing: "Súbory modelu sa nenašli",
@@ -38,7 +38,7 @@ pub static STRINGS: Strings = Strings {
     empty_missing_title: "Súbory modelu sa nenašli",
     empty_missing_action: "Nastavenia → Modely",
     empty_failed_title: "Model sa nepodarilo načítať",
-    empty_ready_title: "Stačí hovoriť – RustyFish sa postará o zvyšok",
+    empty_ready_title: "Stačí hovoriť – WhisperFish R sa postará o zvyšok",
     empty_ready_body: "Kliknite na „Spustiť nahrávanie“ alebo použite klávesovú skratku. Po každej pauze v reči sa tu objaví rozpoznaný text.",
     empty_recording_title: "Počúvam…",
     empty_recording_body: "Text sa objaví po prvej pauze v reči.",
@@ -57,7 +57,7 @@ pub static STRINGS: Strings = Strings {
     metrics_hint: "Využitie CPU je vyjadrené ako podiel všetkých logických jadier v %. RTF = čas spracovania ÷ dĺžka reči; hodnota pod 1 znamená spracovanie rýchlejšie ako v reálnom čase.",
 
     download_question: "Potrebné súbory nie sú vo vašom zariadení. Chcete ich teraz stiahnuť?",
-    download_network_note: "RustyFish sa k internetu pripája iba pri sťahovaní týchto súborov.",
+    download_network_note: "WhisperFish R sa k internetu pripája iba pri sťahovaní týchto súborov.",
     download: "Stiahnuť",
     cancel: "Zrušiť",
 

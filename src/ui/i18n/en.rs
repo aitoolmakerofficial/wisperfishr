@@ -3,7 +3,7 @@ use super::{ErrorStrings, Lang, SettingsStrings, Strings};
 pub static STRINGS: Strings = Strings {
     lang: Lang::En,
 
-    app_name: "RustyFish",
+    app_name: "WhisperFish R",
     tagline: "Private speech-to-text",
     settings: "Settings",
 
@@ -14,8 +14,8 @@ pub static STRINGS: Strings = Strings {
     widget_show: "Show widget",
     widget_hide: "Hide widget",
     widget_reset_hint: "Double-click to move the widget back to the main window",
-    widget_title: "RustyFish Widget",
-    widget_open_main: "Open RustyFish",
+    widget_title: "WhisperFish R Widget",
+    widget_open_main: "Open WhisperFish R",
 
     status_models_loading: "Loading model…",
     status_models_missing: "Model files not found",
@@ -38,7 +38,7 @@ pub static STRINGS: Strings = Strings {
     empty_missing_title: "Model files not found",
     empty_missing_action: "Settings → Models",
     empty_failed_title: "Could not load the model",
-    empty_ready_title: "Just speak — RustyFish takes care of the rest",
+    empty_ready_title: "Just speak — WhisperFish R takes care of the rest",
     empty_ready_body: "Select “Start recording” or use the keyboard shortcut. Your words will appear here after each pause.",
     empty_recording_title: "Listening…",
     empty_recording_body: "Your text will appear after the first pause in speech.",
@@ -57,7 +57,7 @@ pub static STRINGS: Strings = Strings {
     metrics_hint: "CPU usage is measured across all logical cores. RTF = processing time ÷ speech duration; below 1 means faster than real time.",
 
     download_question: "These files aren't on your device. Download them now?",
-    download_network_note: "RustyFish only connects to the internet to download these files.",
+    download_network_note: "WhisperFish R only connects to the internet to download these files.",
     download: "Download",
     cancel: "Cancel",
 

@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 # UI
 eframe = "0.37"
+# App mark: SVG source rasterized with theme colors
+resvg = { version = "0.50.0", default-features = false }
 # Audio capture
 cpal = "0.18.2"
 # STT runtime: Parakeet transducer, Silero VAD, resampler.

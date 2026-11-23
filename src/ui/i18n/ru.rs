@@ -3,7 +3,7 @@ use super::{ErrorStrings, Lang, SettingsStrings, Strings};
 pub static STRINGS: Strings = Strings {
     lang: Lang::Ru,
 
-    app_name: "RustyFish",
+    app_name: "WhisperFish R",
     tagline: "Локальная расшифровка речи",
     settings: "Настройки",
 
@@ -14,8 +14,8 @@ pub static STRINGS: Strings = Strings {
     widget_show: "Показать виджет",
     widget_hide: "Скрыть виджет",
     widget_reset_hint: "Дважды щёлкните, чтобы вернуть виджет к основному окну",
-    widget_title: "RustyFish — виджет",
-    widget_open_main: "Открыть RustyFish",
+    widget_title: "WhisperFish R — виджет",
+    widget_open_main: "Открыть WhisperFish R",
 
     status_models_loading: "Загрузка модели…",
     status_models_missing: "Файлы модели не найдены",
@@ -38,7 +38,7 @@ pub static STRINGS: Strings = Strings {
     empty_missing_title: "Файлы модели не найдены",
     empty_missing_action: "Настройки → Модели",
     empty_failed_title: "Не удалось загрузить модель",
-    empty_ready_title: "Просто говорите — RustyFish сделает остальное",
+    empty_ready_title: "Просто говорите — WhisperFish R сделает остальное",
     empty_ready_body: "Нажмите «Начать запись» или используйте сочетание клавиш. После каждой паузы здесь будет появляться распознанный текст.",
     empty_recording_title: "Слушаем…",
     empty_recording_body: "Текст появится после первой паузы в речи.",
@@ -57,7 +57,7 @@ pub static STRINGS: Strings = Strings {
     metrics_hint: "Загрузка ЦП указана в процентах от всех логических ядер. RTF — время обработки, делённое на длительность речи; значение меньше 1 означает обработку быстрее реального времени.",
 
     download_question: "Нужных файлов нет на устройстве. Скачать их сейчас?",
-    download_network_note: "RustyFish подключается к интернету только для скачивания этих файлов.",
+    download_network_note: "WhisperFish R подключается к интернету только для скачивания этих файлов.",
     download: "Скачать",
     cancel: "Отмена",
 
