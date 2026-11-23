@@ -11,7 +11,7 @@ use crate::core::events::{Command, Event};
 use crate::core::types::ThemeColors;
 
 use super::components::floating_widget::{self, WidgetWindow};
-use super::components::{action_bar, bottom_bar, download_dialog, header, settings_window, transcript};
+use super::components::{action_bar, bottom_bar, header, settings_window, transcript};
 use super::i18n::Lang;
 use super::theme::{style, UiTheme};
 use super::view_model::ViewModel;
@@ -127,7 +127,6 @@ impl eframe::App for RustyfishApp {
             transcript::show(ui, vm, theme, s);
         });
 
-        download_dialog::show(&ctx, vm, theme, s, &mut out);
         settings_window::show(&ctx, vm, theme, s, &mut out);
         floating_widget::show(&ctx, vm, theme, s, &mut self.widget, &mut out);
 

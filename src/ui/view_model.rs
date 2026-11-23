@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::core::error::{CoreError, HotkeyState};
 use crate::core::events::{Command, Event};
-use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, Settings};
+use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, ModelStatus, Settings};
 
 /// Audio levels kept for the meter (more than its bars).
 pub const LEVEL_HISTORY: usize = 64;
@@ -28,7 +28,8 @@ pub enum ModelState {
 #[derive(Debug, Clone, PartialEq)]
 pub enum DownloadState {
     Hidden,
-    Offer(Vec<DownloadJob>),
+    /// Install was pressed in the Models section: the files of `model` await confirmation.
+    Offer { model: String, jobs: Vec<DownloadJob> },
     /// Progress line (file name and MiB), empty until the first progress event.
     Running(String),
 }
@@ -89,12 +90,20 @@ impl SettingsSection {
     ];
 }
 
+/// Model catalog filter of the Models section (UI-local state).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CatalogFilter {
+    #[default]
+    All,
+    Installed,
+    NotInstalled,
+}
+
 /// UI-local text fields; committed to settings by an explicit action.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edits {
     pub hotkey: String,
-    pub model_dir: String,
-    pub vad_model: String,
+    pub models_root: String,
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +111,9 @@ pub struct ViewModel {
     pub settings: Option<Settings>,
     pub model: ModelState,
     pub download: DownloadState,
+    /// Installed state of the catalog models, from `Event::Catalog`.
+    pub catalog: Vec<ModelStatus>,
+    pub catalog_filter: CatalogFilter,
     pub session: SessionState,
 
     pub transcript: String,
@@ -138,6 +150,8 @@ impl Default for ViewModel {
             settings: None,
             model: ModelState::NotLoaded,
             download: DownloadState::Hidden,
+            catalog: Vec::new(),
+            catalog_filter: CatalogFilter::All,
             session: SessionState::Idle,
             transcript: String::new(),
             audio_secs: 0.0,
@@ -208,6 +222,22 @@ impl ViewModel {
         (self.audio_secs > 0.0).then(|| rtf(self.decode_secs, self.audio_secs))
     }
 
+    pub fn model_status(&self, id: &str) -> Option<&ModelStatus> {
+        self.catalog.iter().find(|m| m.id == id)
+    }
+
+    pub fn installed(&self, id: &str) -> bool {
+        self.model_status(id).is_some_and(|m| m.installed)
+    }
+
+    /// Install pressed: show the files to confirm, or nothing when nothing is missing.
+    pub fn offer_install(&mut self, model: &str) {
+        let jobs = self.model_status(model).map(|m| m.downloads.clone()).unwrap_or_default();
+        if !jobs.is_empty() {
+            self.download = DownloadState::Offer { model: model.to_owned(), jobs };
+        }
+    }
+
     /// A settings change goes through the controller (Art. 7.2).
     pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Option<Command> {
         let mut s = self.settings.clone()?;
@@ -237,7 +267,7 @@ impl ViewModel {
                 self.last_error = None;
             }
             Event::ModelsFailed { error, files_missing } => self.model = ModelState::Failed { error, files_missing },
-            Event::DownloadOffer(jobs) => self.download = DownloadState::Offer(jobs),
+            Event::Catalog(models) => self.catalog = models,
             Event::DownloadApproved(_) => self.download = DownloadState::Running(String::new()),
             Event::DownloadProgress { name, done, total } => {
                 let mib = |b: u64| b as f64 / 1_048_576.0;
@@ -258,8 +288,7 @@ impl ViewModel {
             Event::SettingsChanged(s) => {
                 self.edits = Edits {
                     hotkey: s.hotkey.binding.clone(),
-                    model_dir: s.stt.model_dir.display().to_string(),
-                    vad_model: s.vad.model.display().to_string(),
+                    models_root: s.models.root.display().to_string(),
                 };
                 self.settings = Some(s);
             }
@@ -437,6 +466,21 @@ mod tests {
         assert_eq!(vm.status(), AppStatus::Downloading(String::new()));
         vm.apply(Event::DownloadProgress { name: "a.onnx".into(), done: 1_048_576, total: None });
         assert_eq!(vm.status(), AppStatus::Downloading("a.onnx: 1.0 MiB".into()));
+    }
+
+    #[test]
+    fn install_offers_only_missing_files() {
+        let mut vm = ViewModel::default();
+        let job = DownloadJob { url: "u".into(), dest: "d".into() };
+        vm.apply(Event::Catalog(vec![
+            ModelStatus { id: "parakeet".into(), installed: false, downloads: vec![job.clone()] },
+            ModelStatus { id: "qwen3".into(), installed: true, downloads: Vec::new() },
+        ]));
+        assert!(vm.installed("qwen3") && !vm.installed("parakeet") && !vm.installed("nope"));
+        vm.offer_install("qwen3");
+        assert_eq!(vm.download, DownloadState::Hidden);
+        vm.offer_install("parakeet");
+        assert_eq!(vm.download, DownloadState::Offer { model: "parakeet".into(), jobs: vec![job] });
     }
 
     #[test]

@@ -4,7 +4,6 @@
 
 pub mod action_bar;
 pub mod bottom_bar;
-pub mod download_dialog;
 pub mod floating_widget;
 pub mod header;
 pub mod settings_window;

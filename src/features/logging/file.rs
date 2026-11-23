@@ -109,7 +109,7 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
             let what = if *files_missing { "model files missing" } else { "models failed to load" };
             (Error, format!("{what}: {error}"))
         }
-        Event::DownloadOffer(jobs) => (Info, format!("download offered: {} file(s)", jobs.len())),
+        Event::Catalog(_) => return None,
         Event::DownloadApproved(jobs) => (Info, format!("download approved: {} file(s)", jobs.len())),
         Event::DownloadProgress { .. } => return None,
         Event::DownloadFinished => (Info, "download finished".into()),

@@ -1,6 +1,6 @@
 # rustyfish
 
-CPU-only offline speech-to-text desktop app. Parakeet TDT 0.6B v3 (int8) via sherpa-onnx,
+CPU-only offline speech-to-text desktop app. Parakeet TDT 0.6B v3 or Qwen3-ASR 0.6B (int8) via sherpa-onnx,
 Silero VAD for segmenting unlimited-length speech, egui UI.
 
 Architecture rules: `features/architecture-refactoring/README.md` in the spec repository
@@ -11,16 +11,17 @@ Architecture rules: `features/architecture-refactoring/README.md` in the spec re
 ```text
 src/
 ├── main.rs        composition root: creates providers, wires bus, listeners, controller, UI
-├── core/          interfaces.rs (ALL interfaces), events.rs, bus.rs, types.rs, error.rs
+├── core/          interfaces.rs (ALL interfaces), events.rs, bus.rs, types.rs, error.rs,
+│                  catalog.rs (built-in models, models folder layout)
 ├── pipelines/
 │   └── dictation/ DictationController (single entry for commands), session, stage threads
 ├── features/      providers only: capture/cpal, preprocess/sherpa_resampler, vad/silero,
-│                  stt/parakeet, clipboard, sound_cues, logging, hotkey, metrics, models, settings
+│                  stt/parakeet, stt/qwen3, clipboard, sound_cues, logging, hotkey, metrics, models, settings
 └── ui/            view_model.rs (state from events) + components/
 ```
 
 - Window, hotkey (and later a widget) send `Command`s to `DictationController`.
-- Pipeline: microphone → mono + 16 kHz → Silero VAD (cuts at pauses) → Parakeet → post-processing
+- Pipeline: microphone → mono + 16 kHz → Silero VAD (cuts at pauses) → STT model of the current language → post-processing
   chain → `Event::PhraseReady`. Each heavy stage runs on its own thread.
 - Reactions are bus listeners: auto-copy (once, after Stop), sound cues, file log, settings saver,
   hotkey binder, model downloader.
@@ -41,12 +42,15 @@ Without `SHERPA_ONNX_LIB_DIR` (or `SHERPA_ONNX_ARCHIVE_DIR`) the build will try 
 ## Run
 
 ```powershell
-copy config.example.toml config.toml   # edit paths
+copy config.example.toml config.toml   # set [features.models] root
 .\target\release\rustyfish.exe          # or: rustyfish.exe --config <path>
 ```
 
-If model or VAD files are missing, the window lists them with URLs and downloads them
-only after you press **Download**. No other network access.
+All models live in one models folder (`[features.models] root`) at fixed places
+(`src/core/catalog.rs`). Settings → Models assigns a model to ru, en, de and el and shows the
+catalog; **Install** lists the missing files with URLs and downloads them only after you press
+**Download**. Qwen3-ASR is not downloaded by the app yet: unpack its sherpa-onnx package into
+`stt/qwen3-asr/qwen3-asr-0.6b/sherpa-onnx-int8`. No other network access.
 
 ## Versioning
 
@@ -72,8 +76,8 @@ migration, clipboard rules, log privacy. Recognition quality is not tested.
 End-to-end with real models (ignored by default):
 
 ```powershell
-$env:RUSTYFISH_E2E_MODEL_DIR = "<parakeet dir>"
-$env:RUSTYFISH_E2E_VAD = "<silero_vad.onnx>"
-$env:RUSTYFISH_E2E_WAV = "<parakeet dir>\test_wavs\en.wav"
+$env:RUSTYFISH_E2E_MODELS_ROOT = "<models folder>"
+$env:RUSTYFISH_E2E_MODEL = "qwen3"      # optional; default parakeet
+$env:RUSTYFISH_E2E_WAV = "<models folder>\stt\parakeet\parakeet-tdt-0.6b-v3\sherpa-onnx-int8\test_wavs\en.wav"
 cargo test -- --ignored e2e --nocapture
 ```

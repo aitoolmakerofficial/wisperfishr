@@ -6,6 +6,20 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-23
+
+### Added
+- Qwen3-ASR 0.6B (int8) recognition next to Parakeet TDT 0.6B v3.
+- Settings → Models: one models folder, a model per language for ru, en, de and el
+  (Languages and models), and the model catalog with installed state and Install.
+
+### Changed
+- `[features.models] root` and `[features.models.languages]` replace `[features.stt] provider`,
+  `model_dir`, `[features.vad] model` and the download URLs; an older config takes the models
+  folder from its Parakeet directory.
+- Models are downloaded only from Settings → Models; the main window shows the status and a
+  shortcut there instead of the download dialog.
+
 ## [1.2.2] - 2026-11-22
 
 ## [1.2.1] - 2026-11-22

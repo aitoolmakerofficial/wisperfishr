@@ -1,7 +1,7 @@
 //! The language of the system (Art. 4): commands in, events out.
 
 use super::error::{CoreError, HotkeyState};
-use super::types::{ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, Phrase, Settings};
+use super::types::{ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, ModelStatus, Phrase, Settings};
 
 /// What can be asked of the system. All commands go to `DictationController`.
 #[derive(Debug, Clone, PartialEq)]
@@ -12,8 +12,9 @@ pub enum Command {
     Clear,
     /// (Re)load STT/VAD models with the current settings.
     ReloadModels,
-    /// User confirmed downloading the missing model files (Art. 8.2).
-    DownloadModels,
+    /// User confirmed Install of a catalog model in the settings window (Art. 8.2): its
+    /// missing files and the VAD model when absent; `catalog::VAD_ID` = only the VAD.
+    DownloadModels(String),
     RefreshDevices,
     /// Copy the current transcript to the clipboard (Copy button).
     CopyTranscript,
@@ -34,8 +35,8 @@ pub enum Event {
     ModelsSleeping,
     /// A recording woke the STT model; `ModelsReady` follows once it is loaded.
     ModelsWaking,
-    /// Model files are missing; the UI asks the user before anything is downloaded.
-    DownloadOffer(Vec<DownloadJob>),
+    /// Installed state of the catalog models in the models folder; published before every load.
+    Catalog(Vec<ModelStatus>),
     /// The user confirmed; the downloader listener starts.
     DownloadApproved(Vec<DownloadJob>),
     DownloadProgress { name: String, done: u64, total: Option<u64> },

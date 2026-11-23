@@ -1,5 +1,7 @@
 //! Silero VAD via sherpa-onnx.
 
+use std::path::Path;
+
 use sherpa_onnx::{SileroVadModelConfig, VadModelConfig, VoiceActivityDetector};
 
 use crate::core::error::CoreError;
@@ -15,13 +17,13 @@ pub struct SileroProvider {
 }
 
 impl SileroProvider {
-    pub fn load(s: &VadSettings) -> Result<Self, CoreError> {
-        if !s.model.is_file() {
-            return Err(CoreError::ModelFileMissing(s.model.clone()));
+    pub fn load(s: &VadSettings, model: &Path) -> Result<Self, CoreError> {
+        if !model.is_file() {
+            return Err(CoreError::ModelFileMissing(model.to_path_buf()));
         }
         let cfg = VadModelConfig {
             silero_vad: SileroVadModelConfig {
-                model: Some(s.model.to_string_lossy().into_owned()),
+                model: Some(model.to_string_lossy().into_owned()),
                 threshold: s.threshold,
                 min_silence_duration: s.min_silence_duration,
                 min_speech_duration: s.min_speech_duration,
@@ -36,7 +38,7 @@ impl SileroProvider {
         // Buffer must hold the longest possible segment plus slack.
         let buffer_secs = s.max_speech_duration.max(1.0) + 10.0;
         let vad = VoiceActivityDetector::create(&cfg, buffer_secs)
-            .ok_or_else(|| CoreError::VadLoad(s.model.clone()))?;
+            .ok_or_else(|| CoreError::VadLoad(model.to_path_buf()))?;
         Ok(Self { vad, pending: Vec::with_capacity(WINDOW * 4) })
     }
 }

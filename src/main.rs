@@ -40,8 +40,8 @@ fn provider_factory() -> ProviderFactory {
     ProviderFactory {
         capture: Arc::new(|s: &Settings| capture::create(&s.capture)),
         resampler: Arc::new(preprocess::create),
-        vad: Arc::new(|s: &Settings| vad::create(&s.vad)),
-        stt: Arc::new(|s: &Settings| stt::create(&s.stt)),
+        vad: Arc::new(vad::create),
+        stt: Arc::new(stt::create),
         postprocess: Arc::new(|s: &Settings| postprocess::create_chain(&s.postprocess)),
         list_devices: Arc::new(capture::input_device_names),
     }
@@ -107,8 +107,8 @@ fn main() -> eframe::Result {
 }
 
 /// End-to-end check with the real providers and a WAV file instead of the microphone.
-/// Run: `cargo test -- --ignored e2e` with RUSTYFISH_E2E_MODEL_DIR, RUSTYFISH_E2E_VAD,
-/// RUSTYFISH_E2E_WAV set.
+/// Run: `cargo test -- --ignored e2e` with RUSTYFISH_E2E_MODELS_ROOT (the models folder),
+/// RUSTYFISH_E2E_WAV and optionally RUSTYFISH_E2E_MODEL (catalog id, default parakeet) set.
 #[cfg(test)]
 mod e2e_tests {
     use std::sync::mpsc::Sender;
@@ -148,8 +148,11 @@ mod e2e_tests {
     fn e2e_real_models_transcribe_wav() {
         let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
         let mut settings = Settings::default();
-        settings.stt.model_dir = env("RUSTYFISH_E2E_MODEL_DIR").into();
-        settings.vad.model = env("RUSTYFISH_E2E_VAD").into();
+        settings.models.root = env("RUSTYFISH_E2E_MODELS_ROOT").into();
+        if let Ok(model) = std::env::var("RUSTYFISH_E2E_MODEL") {
+            let lang = settings.expected_language.clone();
+            settings.models.languages.insert(lang, model);
+        }
         let wave = sherpa_onnx::Wave::read(&env("RUSTYFISH_E2E_WAV")).expect("read wav");
         let (samples, rate) = (wave.samples().to_vec(), wave.sample_rate() as u32);
 
