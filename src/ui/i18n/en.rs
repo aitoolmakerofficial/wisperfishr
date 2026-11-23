@@ -101,6 +101,8 @@ pub static STRINGS: Strings = Strings {
         auto_copy_desc: "Once recording stops, the full transcript is copied to the clipboard.",
         clear_on_start: "Clear text when recording starts",
         clear_on_start_desc: "Starting a new recording removes the previous transcript.",
+        background_art: "Background illustration",
+        background_art_desc: "A faint koi carp behind the transcript.",
         sounds: "Sound cues",
         sounds_desc: "Subtle sounds that won't interrupt your work.",
         sound_on_copied: "Sound after copying",

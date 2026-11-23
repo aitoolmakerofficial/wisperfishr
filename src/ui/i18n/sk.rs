@@ -101,6 +101,8 @@ pub static STRINGS: Strings = Strings {
         auto_copy_desc: "Po zastavení nahrávania sa celý prepis automaticky skopíruje do schránky.",
         clear_on_start: "Vymazať text pri novom nahrávaní",
         clear_on_start_desc: "Po spustení nového nahrávania sa predchádzajúci prepis vymaže.",
+        background_art: "Ilustrácia v pozadí",
+        background_art_desc: "Jemný kapor koi za prepisom.",
         sounds: "Zvukové signály",
         sounds_desc: "Jemné zvukové signály, ktoré vás nebudú rušiť.",
         sound_on_copied: "Zvuk po skopírovaní",

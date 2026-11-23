@@ -76,6 +76,7 @@ fn slot<'a>(p: &'a mut Palette, role: &str) -> Option<&'a mut Color32> {
         "danger-border" => &mut p.danger_border,
         "success" => &mut p.success,
         "overlay" => &mut p.overlay,
+        "illustration" => &mut p.illustration,
         _ => return None,
     })
 }

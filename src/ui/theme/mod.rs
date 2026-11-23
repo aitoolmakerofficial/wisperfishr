@@ -61,6 +61,8 @@ pub struct Palette {
     pub success: Color32,
     /// Shadows and modal backdrops.
     pub overlay: Color32,
+    /// The koi background illustration.
+    pub illustration: Color32,
 }
 
 /// Spacing scale, logical points.

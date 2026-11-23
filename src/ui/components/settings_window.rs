@@ -232,6 +232,12 @@ fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStri
             out.extend(vm.change_settings(|s| s.ui.clear_on_start = clear));
         }
     });
+    let mut art = st.ui.background_art;
+    row(ui, theme, ss.background_art, ss.background_art_desc, |ui| {
+        if toggle::switch(ui, theme, &mut art, ss.background_art, true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.background_art = art));
+        }
+    });
     let cues = &st.sound_cues;
     let mut enabled = cues.enabled;
     row(ui, theme, ss.sounds, ss.sounds_desc, |ui| {

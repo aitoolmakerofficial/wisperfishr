@@ -6,6 +6,13 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Added
+- A faint golden koi carp engraving behind the transcript, in the new `illustration` theme color;
+  Settings → General → Background illustration turns it off (`[ui] background_art`).
+
+### Changed
+- No separator line above the bottom bar and none between the transcript text and its counters.
+
 ## [1.4.1] - 2026-11-23
 
 ### Changed

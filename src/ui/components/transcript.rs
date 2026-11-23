@@ -7,6 +7,7 @@ use crate::ui::components::settings_window;
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{AppStatus, SettingsSection, ViewModel};
+use crate::ui::widgets::backdrop;
 use crate::ui::widgets::empty_state::{format_hotkey, EmptyState};
 use crate::ui::widgets::icons::Icon;
 use crate::ui::widgets::metric_row::{self, text_counts};
@@ -36,7 +37,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
         status_badge::show(ui, theme, tone, &text).on_hover_text(format!("{text}\n{}: {mic}", s.microphone));
     });
 
+    let background_art = vm.settings.as_ref().is_none_or(|s| s.ui.background_art);
     frame::inset(theme).show(ui, |ui| {
+        if background_art {
+            backdrop::paint(ui, ui.max_rect(), &theme.palette);
+        }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             frame::footer_row(ui, theme.geometry.control_small, |ui| {
                 let (words, chars) = text_counts(&vm.transcript);
@@ -45,7 +50,6 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
                     ui.label(RichText::new(s.mode).size(theme.typography.caption).color(theme.palette.faint));
                 });
             });
-            ui.separator();
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 let content_height = ui.available_height().max(0.0);
                 // Text and empty states scroll inside the well; they never grow the window.

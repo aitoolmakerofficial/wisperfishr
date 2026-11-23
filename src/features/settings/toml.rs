@@ -135,6 +135,7 @@ struct FileV2 {
 #[serde(default)]
 struct UiV2 {
     clear_on_start: bool,
+    background_art: bool,
     language: String,
     theme_file: PathBuf,
     /// `[ui.widget]`; a table, so it stays after the plain values.
@@ -252,6 +253,7 @@ impl From<&Settings> for FileV2 {
             selected_languages: s.selected_languages.clone(),
             ui: UiV2 {
                 clear_on_start: s.ui.clear_on_start,
+                background_art: s.ui.background_art,
                 language: s.ui.language.clone(),
                 theme_file: s.ui.theme_file.clone(),
                 widget: WidgetV2 {
@@ -307,6 +309,7 @@ impl From<FileV2> for Settings {
             selected_languages: f.selected_languages,
             ui: UiSettings {
                 clear_on_start: f.ui.clear_on_start,
+                background_art: f.ui.background_art,
                 language: f.ui.language,
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
@@ -480,6 +483,7 @@ min_silence_duration = 1.0
         s.sound_cues.volume = 0.7;
         s.selected_languages = vec!["de".into(), "uk".into()];
         s.capture.favorite_device = "Микрофон (USB Audio)".into();
+        s.ui.background_art = false;
         s.ui.widget = WidgetSettings { enabled: true, always_on_top: false, position: Some([120.0, -40.5]) };
         s.models.root = PathBuf::from("M:/models");
         s.models.languages.insert("ru".into(), "qwen3".into());

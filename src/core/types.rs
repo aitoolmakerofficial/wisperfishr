@@ -132,6 +132,8 @@ pub struct LoggingSettings {
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiSettings {
     pub clear_on_start: bool,
+    /// The koi illustration behind the transcript.
+    pub background_art: bool,
     /// Interface language: "ru", "en", "de", "el" or "sk".
     pub language: String,
     /// Optional color overrides file; relative = next to the config. Empty = none.
@@ -160,7 +162,7 @@ impl Default for WidgetSettings {
 pub const DEFAULT_THEME_FILE: &str = "theme.toml";
 
 /// Color roles of the UI theme that `theme.toml` may override (amber token catalog names).
-pub const THEME_COLOR_ROLES: [&str; 19] = [
+pub const THEME_COLOR_ROLES: [&str; 20] = [
     "desktop",
     "window",
     "surface",
@@ -180,6 +182,7 @@ pub const THEME_COLOR_ROLES: [&str; 19] = [
     "danger-border",
     "success",
     "overlay",
+    "illustration",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +306,7 @@ impl Default for Settings {
             selected_languages: vec!["ru".into(), "en".into()],
             ui: UiSettings {
                 clear_on_start: true,
+                background_art: true,
                 language: "ru".into(),
                 theme_file: PathBuf::from(DEFAULT_THEME_FILE),
                 theme_colors: ThemeColors::default(),

@@ -27,6 +27,7 @@ pub fn theme() -> UiTheme {
             danger_border: Color32::from_rgb(0xa8, 0x4e, 0x43),
             success: Color32::from_rgb(0x97, 0xc5, 0x8b),
             overlay: Color32::from_rgb(0x10, 0x0c, 0x08),
+            illustration: Color32::from_rgb(0xd9, 0x9a, 0x3d),
         },
         spacing: Spacing { xs: 4.0, sm: 8.0, md: 12.0, lg: 16.0, xl: 24.0, xxl: 32.0 },
         typography: Typography { caption: 12.0, body: 14.0, heading: 18.0, mono: 13.0 },

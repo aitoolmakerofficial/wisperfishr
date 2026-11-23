@@ -208,6 +208,8 @@ pub struct SettingsStrings {
     pub auto_copy_desc: &'static str,
     pub clear_on_start: &'static str,
     pub clear_on_start_desc: &'static str,
+    pub background_art: &'static str,
+    pub background_art_desc: &'static str,
     pub sounds: &'static str,
     pub sounds_desc: &'static str,
     pub sound_on_copied: &'static str,
