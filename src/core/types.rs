@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use super::catalog::{self, CatalogModel};
+
 /// Sample rate required by the STT and VAD models.
 pub const MODEL_SAMPLE_RATE: u32 = 16_000;
 
@@ -68,11 +70,20 @@ pub struct MetricsSnapshot {
     pub process_mem_mib: f32,
 }
 
-/// A file to fetch during the first-launch download (only after user confirmation, Art. 8.2).
+/// A file to download, only after user confirmation (Art. 8.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadJob {
     pub url: String,
     pub dest: PathBuf,
+}
+
+/// Installed state of one catalog model (or the VAD model, `catalog::VAD_ID`) and what its
+/// Install would download.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelStatus {
+    pub id: String,
+    pub installed: bool,
+    pub downloads: Vec<DownloadJob>,
 }
 
 // ---------------------------------------------------------------------------
@@ -232,8 +243,6 @@ impl Default for ActiveDevice {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SttSettings {
-    pub provider: String,
-    pub model_dir: PathBuf,
     /// 0 = logical cores / 2 (at least 1).
     pub num_threads: u32,
     /// Unload the model after this many idle seconds; 0 = keep it loaded.
@@ -248,17 +257,11 @@ impl SttSettings {
         let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
         (cores / 2).max(1) as i32
     }
-
-    /// Same model and engine options: changing only the unload delay needs no reload.
-    pub fn same_model(&self, other: &Self) -> bool {
-        self.provider == other.provider && self.model_dir == other.model_dir && self.num_threads == other.num_threads
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VadSettings {
     pub provider: String,
-    pub model: PathBuf,
     pub threshold: f32,
     /// Silence (seconds) that closes a speech segment.
     pub min_silence_duration: f32,
@@ -287,29 +290,14 @@ pub struct HotkeySettings {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelsSettings {
-    /// Files downloaded into `stt.model_dir`.
-    pub stt_files: Vec<DownloadSource>,
-    /// URL for `vad.model`.
-    pub vad_url: String,
+    /// The models folder; every model has a fixed place inside it (`core::catalog`).
+    pub root: PathBuf,
+    /// Language code → catalog model id, for `catalog::ASSIGNABLE_LANGUAGES`.
+    pub languages: BTreeMap<String, String>,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DownloadSource {
-    pub name: String,
-    pub url: String,
-}
-
-pub const PARAKEET_FILES: [&str; 4] = [
-    "encoder.int8.onnx",
-    "decoder.int8.onnx",
-    "joiner.int8.onnx",
-    "tokens.txt",
-];
 
 impl Default for Settings {
     fn default() -> Self {
-        const HF: &str =
-            "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main";
         Self {
             expected_language: "en".into(),
             selected_languages: vec!["ru".into(), "en".into()],
@@ -322,14 +310,11 @@ impl Default for Settings {
             },
             capture: CaptureSettings { provider: "cpal".into(), device: String::new(), favorite_device: String::new() },
             stt: SttSettings {
-                provider: "parakeet".into(),
-                model_dir: PathBuf::from("models/parakeet-tdt-0.6b-v3-int8"),
                 num_threads: 0,
                 unload_after_secs: 0,
             },
             vad: VadSettings {
                 provider: "silero".into(),
-                model: PathBuf::from("models/silero_vad.onnx"),
                 threshold: 0.5,
                 min_silence_duration: 0.5,
                 min_speech_duration: 0.25,
@@ -339,13 +324,11 @@ impl Default for Settings {
             clipboard: ClipboardSettings { auto_copy: false },
             hotkey: HotkeySettings { binding: "Ctrl+Shift+Space".into() },
             models: ModelsSettings {
-                stt_files: PARAKEET_FILES
+                root: PathBuf::from("models"),
+                languages: catalog::ASSIGNABLE_LANGUAGES
                     .iter()
-                    .map(|n| DownloadSource { name: (*n).into(), url: format!("{HF}/{n}") })
+                    .map(|l| ((*l).to_owned(), catalog::DEFAULT_MODEL.to_owned()))
                     .collect(),
-                vad_url:
-                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
-                        .into(),
             },
             sound_cues: SoundCuesSettings {
                 enabled: true,
@@ -360,19 +343,67 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Missing model files and where to get them (first-launch download plan).
-    pub fn missing_downloads(&self) -> Vec<DownloadJob> {
-        let mut jobs: Vec<DownloadJob> = self
-            .models
-            .stt_files
-            .iter()
-            .map(|f| DownloadJob { url: f.url.clone(), dest: self.stt.model_dir.join(&f.name) })
-            .filter(|j| !j.dest.is_file())
-            .collect();
-        if !self.vad.model.is_file() {
-            jobs.push(DownloadJob { url: self.models.vad_url.clone(), dest: self.vad.model.clone() });
+    /// The model assigned to `language`; Parakeet when unassigned or incompatible.
+    pub fn model_for(&self, language: &str) -> &'static CatalogModel {
+        self.models
+            .languages
+            .get(language)
+            .and_then(|id| catalog::model(id))
+            .filter(|m| m.recognizes(language))
+            .unwrap_or_else(catalog::default_model)
+    }
+
+    /// The STT model of the current speech language.
+    pub fn stt_model(&self) -> &'static CatalogModel {
+        self.model_for(&self.expected_language)
+    }
+
+    pub fn stt_dir(&self) -> PathBuf {
+        self.stt_model().dir(&self.models.root)
+    }
+
+    pub fn vad_path(&self) -> PathBuf {
+        catalog::vad_path(&self.models.root)
+    }
+
+    /// Same STT model and engine options: changing only the unload delay needs no reload.
+    pub fn same_stt(&self, other: &Self) -> bool {
+        self.stt_dir() == other.stt_dir() && self.stt.num_threads == other.stt.num_threads
+    }
+
+    /// Files of the current STT model or of the VAD model are missing.
+    pub fn model_files_missing(&self) -> bool {
+        !self.stt_model().installed(&self.models.root) || !catalog::vad_installed(&self.models.root)
+    }
+
+    /// What Install of `model_id` downloads: its missing files and the VAD model when absent.
+    /// `catalog::VAD_ID` downloads only the VAD model.
+    pub fn install_jobs(&self, model_id: &str) -> Vec<DownloadJob> {
+        let root = &self.models.root;
+        let mut jobs = catalog::model(model_id).map(|m| m.missing_downloads(root)).unwrap_or_default();
+        if !catalog::vad_installed(root) {
+            jobs.push(DownloadJob { url: catalog::VAD_URL.into(), dest: catalog::vad_path(root) });
         }
         jobs
+    }
+
+    /// Installed state of every catalog model and of the VAD model, read from the disk.
+    pub fn catalog_status(&self) -> Vec<ModelStatus> {
+        let root = &self.models.root;
+        let mut out: Vec<ModelStatus> = catalog::MODELS
+            .iter()
+            .map(|m| ModelStatus {
+                id: m.id.to_owned(),
+                installed: m.installed(root),
+                downloads: if m.downloadable() { self.install_jobs(m.id) } else { Vec::new() },
+            })
+            .collect();
+        out.push(ModelStatus {
+            id: catalog::VAD_ID.to_owned(),
+            installed: catalog::vad_installed(root),
+            downloads: self.install_jobs(catalog::VAD_ID),
+        });
+        out
     }
 }
 
@@ -386,11 +417,33 @@ mod tests {
     }
 
     #[test]
-    fn missing_downloads_lists_absent_files() {
+    fn install_jobs_list_absent_files() {
         let mut s = Settings::default();
-        s.stt.model_dir = PathBuf::from("this/does/not/exist");
-        s.vad.model = PathBuf::from("this/does/not/exist/vad.onnx");
-        assert_eq!(s.missing_downloads().len(), 5);
+        s.models.root = PathBuf::from("this/does/not/exist");
+        assert_eq!(s.install_jobs("parakeet").len(), 5);
+        assert_eq!(s.install_jobs("qwen3").len(), 1);
+        assert_eq!(s.install_jobs(catalog::VAD_ID).len(), 1);
+        assert!(s.model_files_missing());
+        let status = s.catalog_status();
+        assert_eq!(status.len(), catalog::MODELS.len() + 1);
+        assert!(status.iter().all(|m| !m.installed));
+        assert!(status.iter().find(|m| m.id == "qwen3").unwrap().downloads.is_empty());
+    }
+
+    #[test]
+    fn current_language_selects_the_assigned_model() {
+        let mut s = Settings::default();
+        s.models.languages.insert("ru".into(), "qwen3".into());
+        s.expected_language = "ru".into();
+        assert_eq!(s.stt_model().id, "qwen3");
+        s.expected_language = "en".into();
+        assert_eq!(s.stt_model().id, "parakeet");
+        s.expected_language = "sk".into();
+        s.models.languages.insert("sk".into(), "qwen3".into());
+        assert_eq!(s.stt_model().id, "parakeet", "qwen3 does not recognize sk");
+        let mut t = s.clone();
+        t.expected_language = "ru".into();
+        assert!(!s.same_stt(&t));
     }
 
     #[test]

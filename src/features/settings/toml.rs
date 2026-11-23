@@ -4,13 +4,15 @@
 //! v2 (current): `[ui]` and one `[features.<feature>]` section per feature.
 //! v1 (MVP, flat): read once, backed up to `config.toml.bak`, rewritten as v2.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::catalog;
 use crate::core::error::CoreError;
 use crate::core::types::{
-    CaptureSettings, ClipboardSettings, DownloadSource, HotkeySettings, LoggingSettings,
+    CaptureSettings, ClipboardSettings, HotkeySettings, LoggingSettings,
     ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
     UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
 };
@@ -175,8 +177,9 @@ struct CaptureV2 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct SttV2 {
-    provider: String,
-    model_dir: PathBuf,
+    /// Earlier key; read once to find the models folder, never written.
+    #[serde(default, skip_serializing)]
+    model_dir: Option<PathBuf>,
     num_threads: u32,
     unload_after_secs: u32,
 }
@@ -185,7 +188,6 @@ struct SttV2 {
 #[serde(default)]
 struct VadV2 {
     provider: String,
-    model: PathBuf,
     threshold: f32,
     min_silence_duration: f32,
     min_speech_duration: f32,
@@ -230,14 +232,16 @@ struct LoggingV2 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct ModelsV2 {
-    vad_url: String,
-    stt_files: Vec<SourceV2>,
+    /// Absent in files written before the models folder existed.
+    #[serde(default)]
+    root: Option<PathBuf>,
+    languages: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct SourceV2 {
-    name: String,
-    url: String,
+/// The models folder; older files derive it from the Parakeet directory they pointed at.
+fn models_root(root: Option<PathBuf>, old_parakeet_dir: Option<&Path>) -> PathBuf {
+    root.or_else(|| old_parakeet_dir.and_then(catalog::root_from_parakeet_dir))
+        .unwrap_or_else(|| Settings::default().models.root)
 }
 
 impl From<&Settings> for FileV2 {
@@ -264,14 +268,12 @@ impl From<&Settings> for FileV2 {
                     favorite_device: s.capture.favorite_device.clone(),
                 },
                 stt: SttV2 {
-                    provider: s.stt.provider.clone(),
-                    model_dir: s.stt.model_dir.clone(),
+                    model_dir: None,
                     num_threads: s.stt.num_threads,
                     unload_after_secs: s.stt.unload_after_secs,
                 },
                 vad: VadV2 {
                     provider: s.vad.provider.clone(),
-                    model: s.vad.model.clone(),
                     threshold: s.vad.threshold,
                     min_silence_duration: s.vad.min_silence_duration,
                     min_speech_duration: s.vad.min_speech_duration,
@@ -289,13 +291,8 @@ impl From<&Settings> for FileV2 {
                 },
                 logging: LoggingV2 { path: s.logging.path.clone(), level: s.logging.level.clone() },
                 models: ModelsV2 {
-                    vad_url: s.models.vad_url.clone(),
-                    stt_files: s
-                        .models
-                        .stt_files
-                        .iter()
-                        .map(|f| SourceV2 { name: f.name.clone(), url: f.url.clone() })
-                        .collect(),
+                    root: Some(s.models.root.clone()),
+                    languages: s.models.languages.clone(),
                 },
             },
         }
@@ -325,14 +322,11 @@ impl From<FileV2> for Settings {
                 favorite_device: x.capture.favorite_device,
             },
             stt: SttSettings {
-                provider: x.stt.provider,
-                model_dir: x.stt.model_dir,
                 num_threads: x.stt.num_threads,
                 unload_after_secs: x.stt.unload_after_secs,
             },
             vad: VadSettings {
                 provider: x.vad.provider,
-                model: x.vad.model,
                 threshold: x.vad.threshold,
                 min_silence_duration: x.vad.min_silence_duration,
                 min_speech_duration: x.vad.min_speech_duration,
@@ -342,13 +336,8 @@ impl From<FileV2> for Settings {
             clipboard: ClipboardSettings { auto_copy: x.clipboard.auto_copy },
             hotkey: HotkeySettings { binding: x.hotkey.binding },
             models: ModelsSettings {
-                stt_files: x
-                    .models
-                    .stt_files
-                    .into_iter()
-                    .map(|s| DownloadSource { name: s.name, url: s.url })
-                    .collect(),
-                vad_url: x.models.vad_url,
+                root: models_root(x.models.root, x.stt.model_dir.as_deref()),
+                languages: x.models.languages,
             },
             sound_cues: SoundCuesSettings {
                 enabled: x.sound_cues.enabled,
@@ -405,7 +394,6 @@ struct FileV1 {
     clear_on_start: bool,
     hotkey: String,
     vad: VadV1,
-    download: DownloadV1,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -417,19 +405,12 @@ struct VadV1 {
     max_speech_duration: f32,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default)]
-struct DownloadV1 {
-    model_files: Vec<SourceV2>,
-    vad_url: String,
-}
-
 impl Default for FileV1 {
     fn default() -> Self {
         let s = Settings::default();
         Self {
-            model_dir: s.stt.model_dir,
-            vad_model: s.vad.model,
+            model_dir: PathBuf::new(),
+            vad_model: PathBuf::new(),
             expected_language: s.expected_language,
             num_threads: s.stt.num_threads,
             input_device: s.capture.device,
@@ -437,7 +418,6 @@ impl Default for FileV1 {
             clear_on_start: s.ui.clear_on_start,
             hotkey: s.hotkey.binding,
             vad: VadV1::default(),
-            download: DownloadV1::default(),
         }
     }
 }
@@ -454,22 +434,11 @@ impl Default for VadV1 {
     }
 }
 
-impl Default for DownloadV1 {
-    fn default() -> Self {
-        let m = Settings::default().models;
-        Self {
-            model_files: m.stt_files.into_iter().map(|f| SourceV2 { name: f.name, url: f.url }).collect(),
-            vad_url: m.vad_url,
-        }
-    }
-}
-
 impl From<FileV1> for Settings {
     fn from(f: FileV1) -> Self {
         let mut s = Settings::default();
-        s.stt.model_dir = f.model_dir;
+        s.models.root = models_root(None, Some(&f.model_dir));
         s.stt.num_threads = f.num_threads;
-        s.vad.model = f.vad_model;
         s.vad.threshold = f.vad.threshold;
         s.vad.min_silence_duration = f.vad.min_silence_duration;
         s.vad.min_speech_duration = f.vad.min_speech_duration;
@@ -479,13 +448,6 @@ impl From<FileV1> for Settings {
         s.clipboard.auto_copy = f.auto_copy;
         s.ui.clear_on_start = f.clear_on_start;
         s.hotkey.binding = f.hotkey;
-        s.models.stt_files = f
-            .download
-            .model_files
-            .into_iter()
-            .map(|x| DownloadSource { name: x.name, url: x.url })
-            .collect();
-        s.models.vad_url = f.download.vad_url;
         s
     }
 }
@@ -519,8 +481,11 @@ min_silence_duration = 1.0
         s.selected_languages = vec!["de".into(), "uk".into()];
         s.capture.favorite_device = "Микрофон (USB Audio)".into();
         s.ui.widget = WidgetSettings { enabled: true, always_on_top: false, position: Some([120.0, -40.5]) };
+        s.models.root = PathBuf::from("M:/models");
+        s.models.languages.insert("ru".into(), "qwen3".into());
         let text = to_toml(&s).unwrap();
-        assert!(text.contains("[features.stt]"));
+        assert!(text.contains("[features.stt]") && text.contains("[features.models.languages]"));
+        assert!(!text.contains("model_dir") && !text.contains("stt_files"));
         assert!(text.contains("selected_languages"));
         assert_eq!(parse(&text).unwrap(), (s, Format::V2));
     }
@@ -546,6 +511,31 @@ min_silence_duration = 1.0
         assert_eq!(s.selected_languages, Settings::default().selected_languages);
         assert_eq!(s.capture.favorite_device, "");
         assert_eq!(s.ui.widget, WidgetSettings::default());
+    }
+
+    #[test]
+    fn models_folder_is_derived_from_the_old_parakeet_dir() {
+        let old = PathBuf::from("M:/models").join(catalog::default_model().rel_dir);
+        let text = format!(
+            "version = 2
+[features.stt]
+provider = \"parakeet\"
+model_dir = '{}'
+[features.vad]
+model = 'x.onnx'
+[features.models]
+vad_url = \"u\"
+",
+            old.display()
+        );
+        let s = from_toml(&text).unwrap();
+        assert_eq!(s.models.root, PathBuf::from("M:/models"));
+        assert_eq!(s.models.languages, Settings::default().models.languages);
+        let unrelated = from_toml("version = 2
+[features.stt]
+model_dir = 'somewhere'
+").unwrap();
+        assert_eq!(unrelated.models.root, Settings::default().models.root);
     }
 
     #[test]

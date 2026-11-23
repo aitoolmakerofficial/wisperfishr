@@ -7,13 +7,15 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, RichText};
 
+use crate::core::catalog;
 use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
 use crate::core::types::{ActiveDevice, DeviceSource};
 use crate::ui::theme::{style, UiTheme};
-use crate::ui::view_model::{DownloadState, ModelState, SettingsSection, ViewModel};
-use crate::ui::widgets::button::{Button, Kind};
+use crate::ui::view_model::{CatalogFilter, DownloadState, ModelState, SettingsSection, ViewModel};
+use crate::ui::widgets::button::{Button, Kind, Size};
+use crate::ui::widgets::status_badge::{self, Tone};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
 use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggle};
@@ -395,30 +397,36 @@ fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, o
     let ss = &s.settings_window;
     busy_hint(ui, vm, theme, ss);
     let busy = vm.busy();
-    // Long paths scroll inside the field; the field never grows past the body.
-    stacked(ui, theme, ss.model_dir, ss.model_dir_desc, |ui| {
-        let width = wide(ui, theme, 0.0);
-        ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.model_dir, "", width));
-    });
-    stacked(ui, theme, ss.vad_model, ss.vad_model_desc, |ui| {
-        let width = wide(ui, theme, 0.0);
-        ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.vad_model, "", width));
-    });
     let loading = matches!(vm.model, ModelState::Loading) || matches!(vm.download, DownloadState::Running(_));
-    if Button::new(Kind::Secondary, ss.load).enabled(!busy && !loading).show(ui, theme).clicked() {
-        let model_dir = PathBuf::from(vm.edits.model_dir.trim());
-        let vad = PathBuf::from(vm.edits.vad_model.trim());
-        // Changed paths reload through ApplySettings; unchanged paths reload explicitly.
-        let change = vm.change_settings(|s| {
-            s.stt.model_dir = model_dir;
-            s.vad.model = vad;
-        });
+    let mut load = false;
+    stacked(ui, theme, ss.models_folder, ss.models_folder_desc, |ui| {
+        let reserve = Button::new(Kind::Secondary, ss.load).measure(ui, theme) + theme.spacing.sm;
+        let width = wide(ui, theme, reserve);
+        ui.add_enabled_ui(!busy, |ui| text_input::show(ui, theme, &mut vm.edits.models_root, "", width));
+        load = Button::new(Kind::Secondary, ss.load).enabled(!busy && !loading).show(ui, theme).clicked();
+    });
+    if load {
+        let root = PathBuf::from(vm.edits.models_root.trim());
+        // A changed folder reloads through ApplySettings; an unchanged one reloads explicitly.
+        let change = vm.change_settings(|s| s.models.root = root);
         out.push(change.unwrap_or(Command::ReloadModels));
     }
     if let ModelState::Failed { error, .. } = &vm.model {
-        ui.add_space(theme.spacing.sm);
         ui.label(RichText::new(s.error(error)).size(theme.typography.caption).color(theme.palette.danger));
+        ui.add_space(theme.spacing.sm);
     }
+    download_confirmation(ui, vm, theme, s, out);
+
+    ui.add_space(theme.spacing.md);
+    caption(ui, theme, ss.languages_models, ss.languages_models_desc);
+    ui.add_space(theme.spacing.sm);
+    language_models(ui, vm, theme, ss, busy || loading, out);
+
+    ui.add_space(theme.spacing.md);
+    caption(ui, theme, ss.catalog, ss.catalog_desc);
+    ui.add_space(theme.spacing.sm);
+    model_catalog(ui, vm, theme, ss, busy || loading);
+
     let Some(st) = vm.settings.as_ref() else { return };
     ui.add_space(theme.spacing.md);
     let options = unload_options(ss);
@@ -429,6 +437,163 @@ fn models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, o
             out.extend(vm.change_settings(|s| s.stt.unload_after_secs = unload));
         }
     });
+}
+
+/// Files of the pressed Install with their destination and source, Download and Cancel.
+fn download_confirmation(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
+    let (p, t) = (&theme.palette, &theme.typography);
+    match &vm.download {
+        DownloadState::Offer { model, jobs } => {
+            let mut decision = None;
+            frame::card(theme).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(s.download_question).size(t.body).color(p.text));
+                ui.label(RichText::new(s.download_network_note).size(t.caption).color(p.muted));
+                ui.add_space(theme.spacing.sm);
+                for job in jobs {
+                    let line = format!("{}\n  \u{2190} {}", job.dest.display(), job.url);
+                    ui.add(egui::Label::new(RichText::new(line).monospace().size(t.caption)).wrap());
+                }
+                ui.add_space(theme.spacing.sm);
+                ui.horizontal(|ui| {
+                    if Button::new(Kind::Primary, s.download).show(ui, theme).clicked() {
+                        decision = Some(true);
+                    }
+                    if Button::new(Kind::Secondary, s.cancel).show(ui, theme).clicked() {
+                        decision = Some(false);
+                    }
+                });
+            });
+            match decision {
+                Some(true) => out.push(Command::DownloadModels(model.clone())),
+                Some(false) => vm.download = DownloadState::Hidden,
+                None => {}
+            }
+            ui.add_space(theme.spacing.sm);
+        }
+        DownloadState::Running(line) => {
+            status_badge::show(ui, theme, Tone::Busy, &format!("{} {line}", s.status_downloading));
+            ui.add_space(theme.spacing.sm);
+        }
+        DownloadState::Hidden => {}
+    }
+}
+
+/// One row per assignable language: its model choice and whether that model is ready.
+fn language_models(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, locked: bool, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.clone() else { return };
+    for lang in catalog::ASSIGNABLE_LANGUAGES {
+        let name = SPEECH_LANGUAGES.iter().find(|(c, _)| *c == lang).map_or(lang, |(_, n)| *n);
+        let chosen = st.model_for(lang);
+        let installed = vm.installed(chosen.id);
+        let options: Vec<(String, String)> = catalog::MODELS
+            .iter()
+            .filter(|m| m.recognizes(lang))
+            .map(|m| {
+                let mark = if vm.installed(m.id) { format!(" · {}", ss.model_installed_mark) } else { String::new() };
+                (m.id.to_owned(), format!("{}{mark}", m.name))
+            })
+            .collect();
+        let mut value = chosen.id.to_owned();
+        let label = shown(&options, &value);
+        let status = if installed { ss.model_ready } else { ss.model_missing };
+        let mut install = false;
+        row(ui, theme, name, status, |ui| {
+            if !installed && chosen.downloadable() {
+                install = Button::new(Kind::Secondary, ss.install).size(Size::Small).enabled(!locked).show(ui, theme).clicked();
+            }
+            let width = theme.geometry.select_width;
+            let changed = ui
+                .add_enabled_ui(!locked, |ui| select::show(ui, theme, &format!("model_{lang}"), &mut value, &options, &label, width).changed())
+                .inner;
+            if changed {
+                out.extend(vm.change_settings(|s| {
+                    s.models.languages.insert(lang.to_owned(), value.clone());
+                }));
+            }
+        });
+        if install {
+            vm.offer_install(chosen.id);
+        }
+    }
+}
+
+pub fn model_hint(id: &str, ss: &SettingsStrings) -> &'static str {
+    match id {
+        "parakeet" => ss.hint_parakeet,
+        "qwen3" => ss.hint_qwen3,
+        catalog::VAD_ID => ss.vad_hint,
+        _ => "",
+    }
+}
+
+/// Catalog cards with the installed state, filtered by the tabs.
+fn model_catalog(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, locked: bool) {
+    let (p, t) = (&theme.palette, &theme.typography);
+    ui.horizontal(|ui| {
+        for (filter, label) in [
+            (CatalogFilter::All, ss.filter_all),
+            (CatalogFilter::Installed, ss.filter_installed),
+            (CatalogFilter::NotInstalled, ss.filter_not_installed),
+        ] {
+            let kind = if vm.catalog_filter == filter { Kind::Primary } else { Kind::Secondary };
+            if Button::new(kind, label).size(Size::Small).show(ui, theme).clicked() {
+                vm.catalog_filter = filter;
+            }
+        }
+    });
+    ui.add_space(theme.spacing.sm);
+
+    let root = vm.settings.as_ref().map(|s| s.models.root.clone()).unwrap_or_default();
+    let entries: Vec<(&str, &str, String, bool)> = catalog::MODELS
+        .iter()
+        .map(|m| (m.id, m.name, format!("{} · {}", m.engine, m.languages.join(" ").to_uppercase()), m.downloadable()))
+        .chain(std::iter::once((catalog::VAD_ID, catalog::VAD_NAME, "sherpa-onnx · VAD".to_owned(), true)))
+        .collect();
+    let mut shown_any = false;
+    let mut install = None;
+    for (id, name, meta, downloadable) in entries {
+        let installed = vm.installed(id);
+        let visible = match vm.catalog_filter {
+            CatalogFilter::All => true,
+            CatalogFilter::Installed => installed,
+            CatalogFilter::NotInstalled => !installed,
+        };
+        if !visible {
+            continue;
+        }
+        shown_any = true;
+        frame::card(theme).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = theme.spacing.xs / 2.0;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(name).size(t.body).color(p.text));
+                if !installed && downloadable {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if Button::new(Kind::Secondary, ss.install).size(Size::Small).enabled(!locked).show(ui, theme).clicked() {
+                            install = Some(id);
+                        }
+                    });
+                }
+            });
+            ui.label(RichText::new(model_hint(id, ss)).size(t.caption).color(p.muted));
+            ui.label(RichText::new(meta).size(t.caption).color(p.faint));
+            let (tone, status) = if installed { (Tone::Done, ss.filter_installed) } else { (Tone::Error, ss.model_missing) };
+            status_badge::show(ui, theme, tone, status);
+            if !installed && !downloadable {
+                let dir = catalog::model(id).map(|m| m.dir(&root)).unwrap_or_default();
+                ui.label(RichText::new(ss.place_files).size(t.caption).color(p.muted));
+                ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().size(t.caption)).wrap());
+            }
+        });
+        ui.add_space(theme.spacing.sm);
+    }
+    if !shown_any {
+        ui.label(RichText::new(ss.catalog_empty).size(t.caption).color(p.muted));
+    }
+    if let Some(id) = install {
+        vm.offer_install(id);
+    }
 }
 
 fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {

@@ -1,21 +1,22 @@
 //! Parakeet TDT 0.6B v3 (int8) via sherpa-onnx, CPU.
 
+use std::path::Path;
 use std::time::Instant;
 
 use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig};
 
 use crate::core::error::CoreError;
 use crate::core::interfaces::SttProvider;
-use crate::core::types::{Phrase, Segment, SttSettings, MODEL_SAMPLE_RATE, PARAKEET_FILES};
+use crate::core::catalog::CatalogModel;
+use crate::core::types::{Phrase, Segment, MODEL_SAMPLE_RATE};
 
 pub struct ParakeetProvider {
     recognizer: OfflineRecognizer,
 }
 
 impl ParakeetProvider {
-    pub fn load(s: &SttSettings) -> Result<Self, CoreError> {
-        let dir = &s.model_dir;
-        if let Some(missing) = PARAKEET_FILES.iter().map(|f| dir.join(f)).find(|p| !p.is_file()) {
+    pub fn load(model: &CatalogModel, dir: &Path, threads: i32) -> Result<Self, CoreError> {
+        if let Some(missing) = model.files.iter().map(|f| dir.join(f)).find(|p| !p.is_file()) {
             return Err(CoreError::ModelFileMissing(missing));
         }
         let path = |f: &str| Some(dir.join(f).to_string_lossy().into_owned());
@@ -28,11 +29,11 @@ impl ParakeetProvider {
         rc.model_config.tokens = path("tokens.txt");
         rc.model_config.model_type = Some("nemo_transducer".into());
         rc.model_config.provider = Some("cpu".into());
-        rc.model_config.num_threads = s.effective_threads();
+        rc.model_config.num_threads = threads;
         rc.decoding_method = Some("greedy_search".into());
 
         let recognizer =
-            OfflineRecognizer::create(&rc).ok_or_else(|| CoreError::ModelLoad(dir.clone()))?;
+            OfflineRecognizer::create(&rc).ok_or_else(|| CoreError::ModelLoad(dir.to_path_buf()))?;
         Ok(Self { recognizer })
     }
 }

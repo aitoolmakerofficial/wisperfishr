@@ -1,7 +1,7 @@
 # rustyfish config, format v2. Copy to config.toml or pass --config <path>.
 # An old flat (v1) config.toml is migrated automatically; the original is kept as config.toml.bak.
 version = 2
-expected_language = "en"     # current speech language; metadata only for Parakeet (it detects the language itself)
+expected_language = "en"     # current speech language; picks the model from [features.models.languages]
 selected_languages = ["ru", "en"]  # offered on the main screen; from: ru en de es hu sk el; empty = all
 
 [ui]
@@ -15,14 +15,11 @@ device = ""                  # current choice; empty = system default
 favorite_device = ""         # used whenever connected (any USB port); empty = none
 
 [features.stt]
-provider = "parakeet"
-model_dir = 'C:\models\stt\parakeet\parakeet-tdt-0.6b-v3\sherpa-onnx-int8'
 num_threads = 0              # 0 = logical cores / 2
 unload_after_secs = 0        # unload the STT model after this many idle seconds; 0 = never
 
 [features.vad]
 provider = "silero"
-model = 'C:\models\vad\silero\silero-vad\onnx\silero_vad.onnx'
 threshold = 0.5
 min_silence_duration = 0.5   # pause (s) that ends a phrase
 min_speech_duration = 0.25
@@ -48,22 +45,13 @@ volume = 0.3
 path = "rustyfish.log"       # technical log; never contains transcript text or audio
 level = "info"               # error | warn | info | debug
 
-# Used only by the first-launch download, after confirmation in the window.
+# One folder for all models; each model has a fixed place inside it (src/core/catalog.rs).
 [features.models]
-vad_url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+root = 'C:\models'
 
-[[features.models.stt_files]]
-name = "encoder.int8.onnx"
-url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/encoder.int8.onnx"
-
-[[features.models.stt_files]]
-name = "decoder.int8.onnx"
-url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/decoder.int8.onnx"
-
-[[features.models.stt_files]]
-name = "joiner.int8.onnx"
-url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/joiner.int8.onnx"
-
-[[features.models.stt_files]]
-name = "tokens.txt"
-url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/tokens.txt"
+# Model per language: parakeet | qwen3. Other languages always use parakeet.
+[features.models.languages]
+ru = "parakeet"
+en = "parakeet"
+de = "parakeet"
+el = "parakeet"

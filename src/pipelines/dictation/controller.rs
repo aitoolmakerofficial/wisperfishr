@@ -79,6 +79,8 @@ struct Controller {
     transcript: String,
     /// A reload was requested while loading; run it when the current load finishes.
     reload_pending: bool,
+    /// Settings that need a reload changed during a recording; reload when it ends.
+    reload_after_session: bool,
     /// Last published input devices and the device the next recording uses.
     devices: Vec<String>,
     active: ActiveDevice,
@@ -128,6 +130,7 @@ pub fn spawn(
         idle_since: Instant::now(),
         transcript: String::new(),
         reload_pending: false,
+        reload_after_session: false,
         devices: Vec::new(),
         active: ActiveDevice::default(),
     };
@@ -174,8 +177,8 @@ impl Controller {
                 }
             }
             Command::ReloadModels => self.reload_models(),
-            Command::DownloadModels => {
-                let jobs = self.settings.missing_downloads();
+            Command::DownloadModels(model) => {
+                let jobs = self.settings.install_jobs(&model);
                 if !jobs.is_empty() {
                     self.bus.publish(Event::DownloadApproved(jobs));
                 }
@@ -284,6 +287,9 @@ impl Controller {
         self.idle_since = Instant::now();
         self.bus.publish(Event::SessionStopped { transcript: self.transcript.clone() });
         self.refresh_devices(false);
+        if std::mem::take(&mut self.reload_after_session) {
+            self.reload_models();
+        }
     }
 
     fn reload_models(&mut self) {
@@ -299,6 +305,7 @@ impl Controller {
         self.post = None;
         self.parts = None;
         self.models = Models::Loading;
+        self.bus.publish(Event::Catalog(self.settings.catalog_status()));
         self.bus.publish(Event::ModelsLoading);
 
         // Load on a separate thread so commands keep flowing (Art. 5.3).
@@ -378,11 +385,8 @@ impl Controller {
 
     fn load_failed(&mut self, e: CoreError) {
         self.models = Models::Failed;
-        let jobs = self.settings.missing_downloads();
-        self.bus.publish(Event::ModelsFailed { error: e, files_missing: !jobs.is_empty() });
-        if !jobs.is_empty() {
-            self.bus.publish(Event::DownloadOffer(jobs));
-        }
+        let files_missing = self.settings.model_files_missing();
+        self.bus.publish(Event::ModelsFailed { error: e, files_missing });
     }
 
     /// Unloads the STT model once the pipeline has been idle for `unload_after_secs`.
@@ -439,17 +443,27 @@ impl Controller {
     }
 
     fn apply_settings(&mut self, new: Settings) {
-        let stt_changed = !new.stt.same_model(&self.settings.stt);
-        let rest_changed = new.vad != self.settings.vad || new.postprocess != self.settings.postprocess;
+        let stt_changed = !new.same_stt(&self.settings);
+        let rest_changed = new.vad != self.settings.vad
+            || new.vad_path() != self.settings.vad_path()
+            || new.postprocess != self.settings.postprocess;
         let capture_changed = new.capture != self.settings.capture;
+        let root_changed = new.models.root != self.settings.models.root;
         self.settings = new;
         self.bus.publish(Event::SettingsChanged(self.settings.clone()));
+        if root_changed {
+            self.bus.publish(Event::Catalog(self.settings.catalog_status()));
+        }
         if capture_changed && self.state == State::Idle {
             self.refresh_devices(false);
         }
         // A sleeping model loads with the new STT settings when it wakes.
         if rest_changed || (stt_changed && self.models != Models::Sleeping) {
-            self.reload_models();
+            if self.state == State::Idle {
+                self.reload_models();
+            } else {
+                self.reload_after_session = true;
+            }
         }
     }
 }

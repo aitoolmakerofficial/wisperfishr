@@ -4,6 +4,7 @@
 //! Always reference it as `crate::core::...` (a bare `core::` means the std `core` crate).
 
 pub mod bus;
+pub mod catalog;
 pub mod error;
 pub mod events;
 pub mod interfaces;

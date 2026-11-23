@@ -156,11 +156,9 @@ pub struct Strings {
     pub metric_rtf: &'static str,
     pub metrics_hint: &'static str,
 
-    // Download dialog
-    pub download_title: &'static str,
+    // Download confirmation in the Models section
     pub download_question: &'static str,
     pub download_network_note: &'static str,
-    pub download_or_cancel: &'static str,
     pub download: &'static str,
     pub cancel: &'static str,
 
@@ -243,10 +241,24 @@ pub struct SettingsStrings {
 
     pub models: &'static str,
     pub models_desc: &'static str,
-    pub model_dir: &'static str,
-    pub model_dir_desc: &'static str,
-    pub vad_model: &'static str,
-    pub vad_model_desc: &'static str,
+    pub models_folder: &'static str,
+    pub models_folder_desc: &'static str,
+    pub languages_models: &'static str,
+    pub languages_models_desc: &'static str,
+    pub model_ready: &'static str,
+    pub model_missing: &'static str,
+    pub model_installed_mark: &'static str,
+    pub install: &'static str,
+    pub place_files: &'static str,
+    pub catalog: &'static str,
+    pub catalog_desc: &'static str,
+    pub filter_all: &'static str,
+    pub filter_installed: &'static str,
+    pub filter_not_installed: &'static str,
+    pub catalog_empty: &'static str,
+    pub hint_parakeet: &'static str,
+    pub hint_qwen3: &'static str,
+    pub vad_hint: &'static str,
     pub load: &'static str,
     pub busy_hint: &'static str,
 
