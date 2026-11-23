@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-23
+
 ### Added
 - Qwen3-ASR 0.6B (int8) recognition next to Parakeet TDT 0.6B v3.
 - Settings → Models: one models folder, a model per language for ru, en, de and el
