@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     status_model_sleeping_hint: "Speicher wurde freigegeben. Das Modell wird beim Start der nächsten Aufnahme geladen.",
     status_downloading: "Modell wird heruntergeladen…",
 
-    transcript: "Transkript",
     mode: "Nach jeder Sprechpause · während der Aufnahme",
     words: ["Wort", "Wörter", "Wörter"],
     chars: ["Zeichen", "Zeichen", "Zeichen"],

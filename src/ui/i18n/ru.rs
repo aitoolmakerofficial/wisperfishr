@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     status_model_sleeping_hint: "Память освобождена. Модель загрузится при следующей записи.",
     status_downloading: "Скачиваем модель…",
 
-    transcript: "Расшифровка",
     mode: "После каждой паузы · во время записи",
     words: ["слово", "слова", "слов"],
     chars: ["символ", "символа", "символов"],

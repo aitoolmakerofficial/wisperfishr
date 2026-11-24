@@ -1,9 +1,8 @@
-//! Transcript block: title with the overall status, the read-only text (selectable) or an
-//! empty state for the current phase, and a footer with counters and the recognition mode.
+//! Transcript well: the read-only text (selectable) or an empty state for the current phase,
+//! and a footer with counters and the recognition mode.
 
 use eframe::egui::{self, RichText};
 
-use crate::ui::components::settings_window;
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{AppStatus, SettingsSection, ViewModel};
@@ -11,10 +10,10 @@ use crate::ui::widgets::backdrop;
 use crate::ui::widgets::empty_state::{format_hotkey, EmptyState};
 use crate::ui::widgets::icons::Icon;
 use crate::ui::widgets::metric_row::{self, text_counts};
-use crate::ui::widgets::status_badge::{self, Tone};
+use crate::ui::widgets::status_badge::Tone;
 use crate::ui::widgets::frame;
 
-/// Status line of the transcript header.
+/// Overall status: hover of the Record/Stop button and the floating widget.
 pub fn status_line(status: &AppStatus, s: &Strings) -> (Tone, String) {
     match status {
         AppStatus::ModelsLoading => (Tone::Busy, s.status_models_loading.to_owned()),
@@ -31,11 +30,6 @@ pub fn status_line(status: &AppStatus, s: &Strings) -> (Tone, String) {
 
 pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings) {
     let status = vm.status();
-    frame::section_header(ui, theme, s.transcript, |ui| {
-        let (tone, text) = status_line(&status, s);
-        let mic = settings_window::device_label(&vm.active_device, &s.settings_window);
-        status_badge::show(ui, theme, tone, &text).on_hover_text(format!("{text}\n{}: {mic}", s.microphone));
-    });
 
     let background_art = vm.settings.as_ref().is_none_or(|s| s.ui.background_art);
     frame::inset(theme).show(ui, |ui| {
@@ -168,10 +162,10 @@ mod tests {
                 ..Default::default()
             };
             let mut frame_out = ctx.run_ui(input, |ui| {
-                egui::CentralPanel::default().frame(frame::panel(&theme)).show(ui, |ui| {
+                egui::CentralPanel::default().frame(frame::panel_halves(&theme, true, true)).show(ui, |ui| {
                     show(ui, &mut vm, &theme, s);
                     // egui grows max_rect() to the content.
-                    over = ui.min_rect().bottom() - (height - theme.spacing.md);
+                    over = ui.min_rect().bottom() - (height - theme.spacing.lg / 2.0);
                 });
             });
             frame_out.textures_delta.clear();

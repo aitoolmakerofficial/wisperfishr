@@ -6,6 +6,12 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Changed
+- No "Transcript" title and status row above the transcript; hovering over Start/Stop recording
+  shows the status and the microphone in use.
+- No separator lines in the main window; the header, the recording row, the transcript and the
+  bottom bar are separated by equal 16 pt gaps, the same as the window sides.
+
 ## [1.5.0] - 2026-11-23
 
 ### Added
