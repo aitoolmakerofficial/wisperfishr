@@ -114,16 +114,16 @@ impl eframe::App for RustyfishApp {
             return;
         }
 
-        egui::Panel::top("header").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
+        egui::Panel::top("header").resizable(false).show_separator_line(false).frame(frame::panel_halves(theme, false, true)).show(ui, |ui| {
             header::show(ui, vm, theme, s);
         });
-        egui::Panel::top("action_bar").resizable(false).frame(frame::panel(theme)).show(ui, |ui| {
+        egui::Panel::top("action_bar").resizable(false).show_separator_line(false).frame(frame::panel_halves(theme, true, true)).show(ui, |ui| {
             action_bar::show(ui, vm, theme, s, &mut out);
         });
-        egui::Panel::bottom("bottom_bar").resizable(false).show_separator_line(false).frame(frame::panel(theme)).show(ui, |ui| {
+        egui::Panel::bottom("bottom_bar").resizable(false).show_separator_line(false).frame(frame::panel_halves(theme, true, false)).show(ui, |ui| {
             bottom_bar::show(ui, vm, theme, s, &mut out);
         });
-        egui::CentralPanel::default().frame(frame::panel(theme)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(frame::panel_halves(theme, true, true)).show(ui, |ui| {
             transcript::show(ui, vm, theme, s);
         });
 

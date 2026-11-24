@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     status_model_sleeping_hint: "Memory has been freed. The model will load when you start recording.",
     status_downloading: "Downloading model…",
 
-    transcript: "Transcript",
     mode: "After each pause · during recording",
     words: ["word", "words", "words"],
     chars: ["character", "characters", "characters"],

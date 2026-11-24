@@ -5,6 +5,8 @@ use std::time::Instant;
 use eframe::egui;
 
 use crate::core::events::Command;
+use crate::ui::components::settings_window;
+use crate::ui::components::transcript::status_line;
 use crate::ui::i18n::{quick_languages, Strings};
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::ViewModel;
@@ -18,11 +20,14 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings,
         let start = Button::new(Kind::Primary, s.record_start).icon(Icon::Mic).size(Size::Primary);
         let stop = Button::new(Kind::Danger, s.record_stop).icon(Icon::Stop).size(Size::Primary);
         let width = start.measure(ui, theme).max(stop.measure(ui, theme));
+        let (_, status) = status_line(&vm.status(), s);
+        let mic = settings_window::device_label(&vm.active_device, &s.settings_window);
+        let hint = format!("{status}\n{}: {mic}", s.microphone);
         if vm.recording() {
-            if stop.min_width(width).show(ui, theme).clicked() {
+            if stop.min_width(width).show(ui, theme).on_hover_text(hint).clicked() {
                 out.push(Command::Stop);
             }
-        } else if start.min_width(width).enabled(vm.can_record()).show(ui, theme).clicked() {
+        } else if start.min_width(width).enabled(vm.can_record()).show(ui, theme).on_hover_text(hint).clicked() {
             out.push(Command::Start);
         }
 

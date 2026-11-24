@@ -128,7 +128,6 @@ pub struct Strings {
     pub status_downloading: &'static str,
 
     // Transcript
-    pub transcript: &'static str,
     pub mode: &'static str,
     pub words: Forms,
     pub chars: Forms,

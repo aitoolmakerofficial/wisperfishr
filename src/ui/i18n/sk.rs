@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     status_model_sleeping_hint: "Pamäť sa uvoľnila. Model sa znova načíta pri začiatku nahrávania.",
     status_downloading: "Sťahuje sa model…",
 
-    transcript: "Prepis",
     mode: "Po každej pauze · počas nahrávania",
     words: ["slovo", "slová", "slov"],
     chars: ["znak", "znaky", "znakov"],
