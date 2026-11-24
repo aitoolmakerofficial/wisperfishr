@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-24
+
 ### Changed
 - No "Transcript" title and status row above the transcript; hovering over Start/Stop recording
   shows the status and the microphone in use.
