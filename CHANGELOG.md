@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-25
+
 ### Added
 - First-launch onboarding: when there is no `config.toml` next to the executable, a larger
   window walks through the interface language, models, how to use the app and a microphone check,
