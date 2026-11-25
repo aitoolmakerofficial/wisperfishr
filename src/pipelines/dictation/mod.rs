@@ -16,7 +16,7 @@ pub use controller::spawn;
 
 use crate::core::error::CoreError;
 use crate::core::interfaces::{
-    CaptureProvider, PostProcessProvider, ResamplerProvider, SttProvider, VadProvider,
+    CaptureProvider, ModelStore, PostProcessProvider, ResamplerProvider, SttProvider, VadProvider,
 };
 use crate::core::types::Settings;
 
@@ -32,4 +32,5 @@ pub struct ProviderFactory {
     pub stt: Make<Box<dyn SttProvider>>,
     pub postprocess: Make<Vec<Box<dyn PostProcessProvider>>>,
     pub list_devices: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+    pub models: Arc<dyn ModelStore>,
 }

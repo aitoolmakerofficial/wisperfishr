@@ -3,12 +3,14 @@
 //! Pipeline stages are small typed interfaces; every reaction is a `Listener`.
 //! Implementations live in `features/<feature>/<technology>.rs` (Art. 3).
 
+use std::path::Path;
 use std::sync::mpsc::Sender;
 
 use super::bus::CommandSender;
 use super::error::CoreError;
 use super::events::Event;
-use super::types::{AudioFrame, CaptureInfo, Phrase, Segment};
+use super::catalog;
+use super::types::{AudioFrame, CaptureInfo, DownloadJob, FileCheck, FolderReport, ModelStatus, Phrase, Segment, Settings};
 
 /// Messages from the capture device.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +58,47 @@ pub trait SttProvider: Send {
 pub trait PostProcessProvider: Send {
     fn name(&self) -> &str;
     fn process(&mut self, phrase: Phrase) -> Phrase;
+}
+
+// ---------------------------------------------------------------------------
+// Services
+// ---------------------------------------------------------------------------
+
+/// The models folder (Art. 2.3.1), for any pipeline. Downloads themselves are the
+/// `ModelDownloader` listener reacting to `Event::DownloadApproved`.
+pub trait ModelStore: Send + Sync {
+    /// `id` is a catalog model id or `catalog::VAD_ID`.
+    fn installed(&self, root: &Path, id: &str) -> bool;
+    /// Installed and every file matches the official SHA-256 (cached while unchanged).
+    fn verified(&self, root: &Path, id: &str) -> bool;
+    /// Re-hashes every file and compares it with the official SHA-256.
+    fn check(&self, root: &Path, id: &str) -> Vec<(String, FileCheck)>;
+    /// What Install of `id` downloads: its missing files and the VAD model when absent;
+    /// `catalog::VAD_ID` downloads only the VAD model.
+    fn install_jobs(&self, root: &Path, id: &str) -> Vec<DownloadJob>;
+    fn inspect(&self, root: &Path) -> FolderReport;
+
+    /// Installed state of every catalog model and of the VAD model.
+    fn catalog_status(&self, root: &Path) -> Vec<ModelStatus> {
+        let ids = catalog::MODELS.iter().map(|m| m.id).chain(std::iter::once(catalog::VAD_ID));
+        ids.map(|id| {
+            let downloadable = catalog::model(id).is_none_or(|m| m.downloadable());
+            let installed = self.installed(root, id);
+            ModelStatus {
+                id: id.to_owned(),
+                installed,
+                verified: installed && self.verified(root, id),
+                downloads: if downloadable { self.install_jobs(root, id) } else { Vec::new() },
+            }
+        })
+        .collect()
+    }
+
+    /// Files of the current STT model or of the VAD model are missing.
+    fn files_missing(&self, s: &Settings) -> bool {
+        let root = &s.models.root;
+        !self.installed(root, s.stt_model().id) || !self.installed(root, catalog::VAD_ID)
+    }
 }
 
 // ---------------------------------------------------------------------------

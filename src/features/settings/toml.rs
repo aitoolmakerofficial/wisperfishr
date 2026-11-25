@@ -123,6 +123,8 @@ pub fn to_toml(s: &Settings) -> Result<String, CoreError> {
 #[serde(default)]
 struct FileV2 {
     version: u32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    created_with: String,
     expected_language: String,
     /// Read under its first name too (written for a few hours on 2026-11-22).
     #[serde(alias = "favorite_languages")]
@@ -249,6 +251,7 @@ impl From<&Settings> for FileV2 {
     fn from(s: &Settings) -> Self {
         Self {
             version: VERSION,
+            created_with: s.created_with.clone(),
             expected_language: s.expected_language.clone(),
             selected_languages: s.selected_languages.clone(),
             ui: UiV2 {
@@ -305,6 +308,7 @@ impl From<FileV2> for Settings {
     fn from(f: FileV2) -> Self {
         let x = f.features;
         Settings {
+            created_with: f.created_with,
             expected_language: f.expected_language,
             selected_languages: f.selected_languages,
             ui: UiSettings {
@@ -492,6 +496,16 @@ min_silence_duration = 1.0
         assert!(!text.contains("model_dir") && !text.contains("stt_files"));
         assert!(text.contains("selected_languages"));
         assert_eq!(parse(&text).unwrap(), (s, Format::V2));
+    }
+
+    #[test]
+    fn created_with_is_kept_and_omitted_when_empty() {
+        assert!(!to_toml(&Settings::default()).unwrap().contains("created_with"));
+        let mut s = Settings::default();
+        s.created_with = "1.7.0".into();
+        let text = to_toml(&s).unwrap();
+        assert!(text.contains("created_with = \"1.7.0\""));
+        assert_eq!(from_toml(&text).unwrap().created_with, "1.7.0");
     }
 
     #[test]

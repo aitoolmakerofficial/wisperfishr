@@ -3296,13 +3296,16 @@ name = "rustyfish"
 version = "1.6.0"
 dependencies = [
  "arboard",
+ "bzip2 0.6.1",
  "cpal",
  "eframe",
  "log",
  "resvg",
  "serde",
+ "sha2",
  "sherpa-onnx",
  "sysinfo",
+ "tar",
  "thiserror 2.0.21",
  "toml",
  "ureq 3.5.2",

@@ -1,8 +1,10 @@
 //! Transcript well: the read-only text (selectable) or an empty state for the current phase,
-//! and a footer with counters and the recognition mode.
+//! and a footer with counters.
 
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
+use crate::core::events::Command;
+use crate::ui::components::download_indicator::{self, DownloadProgress};
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{AppStatus, SettingsSection, ViewModel};
@@ -28,7 +30,7 @@ pub fn status_line(status: &AppStatus, s: &Strings) -> (Tone, String) {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings) {
+pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
     let status = vm.status();
 
     let background_art = vm.settings.as_ref().is_none_or(|s| s.ui.background_art);
@@ -37,12 +39,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
             backdrop::paint(ui, ui.max_rect(), &theme.palette);
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            frame::footer_row(ui, theme.geometry.control_small, |ui| {
+            frame::footer_row(ui, theme.typography.caption * 1.4, |ui| {
                 let (words, chars) = text_counts(&vm.transcript);
                 metric_row::show(ui, theme, &[s.count(words, &s.words), s.count(chars, &s.chars)]);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(s.mode).size(theme.typography.caption).color(theme.palette.faint));
-                });
             });
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 let content_height = ui.available_height().max(0.0);
@@ -55,7 +54,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         if vm.transcript.is_empty() {
-                            if empty(ui, vm, theme, s, &status, content_height) {
+                            if let AppStatus::Downloading(p) = &status {
+                                if downloading(ui, theme, s, p, content_height) {
+                                    out.push(Command::CancelDownload);
+                                }
+                            } else if empty(ui, vm, theme, s, &status, content_height) {
                                 vm.settings_window = Some(SettingsSection::Models);
                             }
                         } else {
@@ -76,21 +79,15 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
 fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status: &AppStatus, height: f32) -> bool {
     let hotkey = vm.settings.as_ref().map(|st| format_hotkey(&st.hotkey.binding)).unwrap_or_default();
     let reason = match status {
-        AppStatus::ModelsMissing(e) | AppStatus::ModelsFailed(e) | AppStatus::Error(e) => s.error(e),
+        AppStatus::ModelsMissing(e) => format!("{}\n\n{}", s.empty_missing_body, s.error(e)),
+        AppStatus::ModelsFailed(e) | AppStatus::Error(e) => s.error(e),
         _ => String::new(),
     };
     let state = match status {
-        AppStatus::ModelsLoading => EmptyState {
+        AppStatus::ModelsLoading | AppStatus::Downloading(_) => EmptyState {
             icon: Icon::Chip,
             title: s.empty_loading_title,
             body: s.empty_loading_body,
-            key_hint: None,
-            action: None,
-        },
-        AppStatus::Downloading(line) => EmptyState {
-            icon: Icon::Chip,
-            title: s.empty_downloading_title,
-            body: line,
             key_hint: None,
             action: None,
         },
@@ -140,6 +137,25 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
     state.show(ui, theme, height)
 }
 
+/// The current language's model is downloading: the download indicator in the middle.
+/// Returns true when Cancel was clicked.
+fn downloading(ui: &mut egui::Ui, theme: &UiTheme, s: &Strings, p: &DownloadProgress, height: f32) -> bool {
+    let (sp, t, pal) = (&theme.spacing, &theme.typography, &theme.palette);
+    let width = (ui.available_width() * 0.7).min(theme.geometry.path_field_width * 1.4);
+    let content = t.body * 4.0 + sp.sm * 4.0 + t.caption * 2.0;
+    let mut cancel = false;
+    ui.vertical_centered(|ui| {
+        ui.add_space(((height - content) / 2.0).max(0.0));
+        ui.scope(|ui| {
+            ui.set_max_width(width);
+            cancel = download_indicator::show(ui, theme, s, s.empty_downloading_title, p, width);
+            ui.add_space(sp.md);
+            ui.label(egui::RichText::new(s.empty_downloading_body).size(t.body).color(pal.muted));
+        });
+    });
+    cancel
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,7 +179,7 @@ mod tests {
             };
             let mut frame_out = ctx.run_ui(input, |ui| {
                 egui::CentralPanel::default().frame(frame::panel_halves(&theme, true, true)).show(ui, |ui| {
-                    show(ui, &mut vm, &theme, s);
+                    show(ui, &mut vm, &theme, s, &mut Vec::new());
                     // egui grows max_rect() to the content.
                     over = ui.min_rect().bottom() - (height - theme.spacing.lg / 2.0);
                 });
@@ -190,7 +206,7 @@ mod tests {
         let s = Lang::Ru.strings();
         let all = [
             AppStatus::ModelsLoading,
-            AppStatus::Downloading(String::new()),
+            AppStatus::Downloading(DownloadProgress::default()),
             AppStatus::ModelsMissing(CoreError::ModelFileMissing("x".into())),
             AppStatus::ModelsFailed(CoreError::ModelLoad("y".into())),
             AppStatus::Ready,

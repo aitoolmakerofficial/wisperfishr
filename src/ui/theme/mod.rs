@@ -30,6 +30,19 @@ impl UiTheme {
         theme
     }
 
+    /// The same theme with text and controls `k` times larger (first-launch screen).
+    pub fn scaled(&self, k: f32) -> Self {
+        let mut t = self.clone();
+        for v in [&mut t.typography.caption, &mut t.typography.body, &mut t.typography.heading, &mut t.typography.mono] {
+            *v *= k;
+        }
+        let g = &mut t.geometry;
+        for v in [&mut g.control_small, &mut g.control_default, &mut g.control_primary, &mut g.icon, &mut g.select_width, &mut g.meter_width] {
+            *v *= k;
+        }
+        t
+    }
+
     /// The same theme with the settings window text sizes.
     pub fn for_settings(&self) -> Self {
         Self { typography: self.settings_typography, ..self.clone() }

@@ -1,6 +1,8 @@
-# rustyfish config, format v2. Copy to config.toml or pass --config <path>.
+# rustyfish config, format v2. Lives next to the executable (or pass --config <path>);
+# without it the app starts the first-launch onboarding, which writes it.
 # An old flat (v1) config.toml is migrated automatically; the original is kept as config.toml.bak.
-version = 2
+version = 2                  # config format; bumped only when the format changes
+# created_with = "1.7.0"     # app version that created this file (written on first launch)
 expected_language = "en"     # current speech language; picks the model from [features.models.languages]
 selected_languages = ["ru", "en"]  # offered on the main screen; from: ru en de es hu sk el; empty = all
 

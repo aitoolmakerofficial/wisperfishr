@@ -3,11 +3,13 @@
 mod app;
 mod components;
 mod i18n;
+mod onboarding;
+mod root;
 mod theme;
 mod view_model;
 mod widgets;
 
-pub use app::RustyfishApp;
+pub use root::RootApp;
 
 /// Wakes the main window and the floating widget. Waking the widget too keeps its frame rate
 /// while the main window is minimized: eframe throttles a minimized window's own repaints.

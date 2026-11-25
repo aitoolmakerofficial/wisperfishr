@@ -1,7 +1,10 @@
 //! The language of the system (Art. 4): commands in, events out.
 
+use std::path::PathBuf;
+
 use super::error::{CoreError, HotkeyState};
-use super::types::{ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, ModelStatus, Phrase, Settings};
+use super::onboarding::OnboardingState;
+use super::types::{ActiveDevice, CaptureInfo, DownloadJob, DownloadStage, FileCheck, MetricsSnapshot, ModelStatus, Phrase, Settings};
 
 /// What can be asked of the system. All commands go to `DictationController`.
 #[derive(Debug, Clone, PartialEq)]
@@ -16,6 +19,10 @@ pub enum Command {
     /// missing files and the VAD model when absent; `catalog::VAD_ID` = only the VAD.
     DownloadModels(String),
     RefreshDevices,
+    /// Stop the running download; nothing partial stays installed.
+    CancelDownload,
+    /// Re-hash the files of a catalog model (or `catalog::VAD_ID`) against the official hashes.
+    VerifyModel(String),
     /// Copy the current transcript to the clipboard (Copy button).
     CopyTranscript,
     /// Replace settings; published as `SettingsChanged`, persisted by a listener.
@@ -39,7 +46,13 @@ pub enum Event {
     Catalog(Vec<ModelStatus>),
     /// The user confirmed; the downloader listener starts.
     DownloadApproved(Vec<DownloadJob>),
-    DownloadProgress { name: String, done: u64, total: Option<u64> },
+    DownloadProgress { name: String, dest: PathBuf, stage: DownloadStage, done: u64, total: Option<u64> },
+    /// Cancel was pressed; the downloader stops at the next chunk.
+    DownloadCancelRequested,
+    DownloadCancelled,
+    VerifyRequested { id: String, root: PathBuf },
+    /// Result of `VerifyModel`, file by file.
+    ModelVerified { id: String, files: Vec<(String, FileCheck)> },
     DownloadFinished,
     DownloadFailed(CoreError),
 
@@ -70,4 +83,9 @@ pub enum Event {
 
     Metrics(MetricsSnapshot),
     Error(CoreError),
+
+    // First launch
+    Onboarding(OnboardingState),
+    /// Start pressed: the settings to save and run the app with.
+    OnboardingFinished(Settings),
 }

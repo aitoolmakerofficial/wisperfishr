@@ -6,6 +6,26 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Added
+- First-launch onboarding: when there is no `config.toml` next to the executable, a larger
+  window walks through the interface language, models, how to use the app and a microphone check,
+  then writes the config (with `created_with`) and turns into the main window.
+- Model card in Settings → Models → catalog: developer, distribution, size, sources, licenses
+  (Parakeet CC BY 4.0, sherpa-onnx Apache 2.0, ONNX Runtime MIT, Silero VAD MIT), the expected
+  SHA-256 and a Verify button that checks every file against the version verified by the developers.
+- Cancel for model downloads.
+- The main window shows a download indicator while the model of the current speech language is
+  downloading, and says so when no recognition model is installed for it.
+
+### Changed
+- Parakeet is downloaded only from the official k2-fsa/sherpa-onnx GitHub release archive and
+  accepted only with the pinned SHA-256; it is unpacked safely and installed in one step. Silero
+  VAD is checked by its SHA-256 too. Other model files still work, marked as not matching.
+- File hashes are cached in `verified-models.toml` next to the config; model folders are not
+  written to.
+- `config.toml` is looked up next to the executable instead of the working directory.
+- No "After each pause · during recording" label; the word and character counts sit lower.
+
 ## [1.6.0] - 2026-11-24
 
 ### Changed

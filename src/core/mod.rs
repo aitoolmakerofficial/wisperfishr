@@ -8,5 +8,7 @@ pub mod catalog;
 pub mod error;
 pub mod events;
 pub mod interfaces;
+pub mod level;
+pub mod onboarding;
 pub mod types;
 pub mod version;

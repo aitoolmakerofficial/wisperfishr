@@ -8,9 +8,9 @@ use crate::core::bus::{CommandSender, EventBus};
 use crate::core::error::CoreError;
 use crate::core::events::{Command, Event};
 use crate::core::interfaces::{
-    CaptureMsg, CaptureProvider, ResamplerProvider, SttProvider, VadProvider,
+    CaptureMsg, CaptureProvider, ModelStore, ResamplerProvider, SttProvider, VadProvider,
 };
-use crate::core::types::{AudioFrame, CaptureInfo, DeviceSource, Phrase, Segment, Settings};
+use crate::core::types::{AudioFrame, CaptureInfo, DeviceSource, DownloadJob, FolderReport, Phrase, Segment, Settings};
 
 use super::ProviderFactory;
 
@@ -149,6 +149,27 @@ fn factory_with(frames: Vec<f32>, fail: bool, devices: Devices) -> ProviderFacto
         stt: Arc::new(|_s: &Settings| Ok(Box::new(FakeStt) as Box<dyn SttProvider>)),
         postprocess: Arc::new(|_s: &Settings| Ok(Vec::new())),
         list_devices: Arc::new(move || devices.lock().unwrap().clone()),
+        models: Arc::new(FakeStore),
+    }
+}
+
+struct FakeStore;
+
+impl ModelStore for FakeStore {
+    fn installed(&self, _root: &std::path::Path, _id: &str) -> bool {
+        true
+    }
+    fn verified(&self, _root: &std::path::Path, _id: &str) -> bool {
+        true
+    }
+    fn check(&self, _root: &std::path::Path, _id: &str) -> Vec<(String, crate::core::types::FileCheck)> {
+        Vec::new()
+    }
+    fn install_jobs(&self, _root: &std::path::Path, _id: &str) -> Vec<DownloadJob> {
+        Vec::new()
+    }
+    fn inspect(&self, _root: &std::path::Path) -> FolderReport {
+        FolderReport::default()
     }
 }
 

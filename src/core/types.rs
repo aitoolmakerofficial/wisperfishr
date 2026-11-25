@@ -74,7 +74,50 @@ pub struct MetricsSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadJob {
     pub url: String,
+    /// The file, or the model folder when `unpack` is not empty.
     pub dest: PathBuf,
+    /// Expected SHA-256 (hex); a mismatch rejects the download.
+    pub sha256: Option<String>,
+    pub bytes: Option<u64>,
+    /// Archive: names of the files taken from it into `dest`; empty = a plain file.
+    pub unpack: Vec<String>,
+}
+
+impl DownloadJob {
+    pub fn file(url: &str, dest: PathBuf) -> Self {
+        Self { url: url.into(), dest, sha256: None, bytes: None, unpack: Vec::new() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadStage {
+    Downloading,
+    Verifying,
+    Installing,
+}
+
+/// One model file compared with the officially supported release (hashes in `catalog`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileCheck {
+    /// Matches the official SHA-256.
+    Official,
+    /// Differs from the official file: the user's own copy, used at their own risk.
+    Different { sha256: String },
+    Missing,
+    /// The catalog has no official hash for this file.
+    NoReference { sha256: String },
+}
+
+/// What the models folder looks like before anything is downloaded into it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FolderReport {
+    pub exists: bool,
+    /// Not empty and without the models layout (`stt`, `vad`): probably not a models folder.
+    pub foreign: bool,
+    /// Files can be created there (or in its nearest existing parent).
+    pub writable: bool,
+    /// Free space on its drive; `None` when unknown.
+    pub free_bytes: Option<u64>,
 }
 
 /// Installed state of one catalog model (or the VAD model, `catalog::VAD_ID`) and what its
@@ -83,6 +126,8 @@ pub struct DownloadJob {
 pub struct ModelStatus {
     pub id: String,
     pub installed: bool,
+    /// Every file matches the official SHA-256 of the supported release.
+    pub verified: bool,
     pub downloads: Vec<DownloadJob>,
 }
 
@@ -92,6 +137,8 @@ pub struct ModelStatus {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// App version that created the config on first launch; empty for older configs.
+    pub created_with: String,
     /// Expected spoken language (ISO 639-1). Metadata only for engines without a language hint.
     pub expected_language: String,
     /// Selected speech languages (ISO 639-1): offered on the main screen and as the current
@@ -302,6 +349,7 @@ pub struct ModelsSettings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            created_with: String::new(),
             expected_language: "en".into(),
             selected_languages: vec!["ru".into(), "en".into()],
             ui: UiSettings {
@@ -374,41 +422,6 @@ impl Settings {
     pub fn same_stt(&self, other: &Self) -> bool {
         self.stt_dir() == other.stt_dir() && self.stt.num_threads == other.stt.num_threads
     }
-
-    /// Files of the current STT model or of the VAD model are missing.
-    pub fn model_files_missing(&self) -> bool {
-        !self.stt_model().installed(&self.models.root) || !catalog::vad_installed(&self.models.root)
-    }
-
-    /// What Install of `model_id` downloads: its missing files and the VAD model when absent.
-    /// `catalog::VAD_ID` downloads only the VAD model.
-    pub fn install_jobs(&self, model_id: &str) -> Vec<DownloadJob> {
-        let root = &self.models.root;
-        let mut jobs = catalog::model(model_id).map(|m| m.missing_downloads(root)).unwrap_or_default();
-        if !catalog::vad_installed(root) {
-            jobs.push(DownloadJob { url: catalog::VAD_URL.into(), dest: catalog::vad_path(root) });
-        }
-        jobs
-    }
-
-    /// Installed state of every catalog model and of the VAD model, read from the disk.
-    pub fn catalog_status(&self) -> Vec<ModelStatus> {
-        let root = &self.models.root;
-        let mut out: Vec<ModelStatus> = catalog::MODELS
-            .iter()
-            .map(|m| ModelStatus {
-                id: m.id.to_owned(),
-                installed: m.installed(root),
-                downloads: if m.downloadable() { self.install_jobs(m.id) } else { Vec::new() },
-            })
-            .collect();
-        out.push(ModelStatus {
-            id: catalog::VAD_ID.to_owned(),
-            installed: catalog::vad_installed(root),
-            downloads: self.install_jobs(catalog::VAD_ID),
-        });
-        out
-    }
 }
 
 #[cfg(test)]
@@ -418,20 +431,6 @@ mod tests {
     #[test]
     fn threads_at_least_one() {
         assert!(Settings::default().stt.effective_threads() >= 1);
-    }
-
-    #[test]
-    fn install_jobs_list_absent_files() {
-        let mut s = Settings::default();
-        s.models.root = PathBuf::from("this/does/not/exist");
-        assert_eq!(s.install_jobs("parakeet").len(), 5);
-        assert_eq!(s.install_jobs("qwen3").len(), 1);
-        assert_eq!(s.install_jobs(catalog::VAD_ID).len(), 1);
-        assert!(s.model_files_missing());
-        let status = s.catalog_status();
-        assert_eq!(status.len(), catalog::MODELS.len() + 1);
-        assert!(status.iter().all(|m| !m.installed));
-        assert!(status.iter().find(|m| m.id == "qwen3").unwrap().downloads.is_empty());
     }
 
     #[test]

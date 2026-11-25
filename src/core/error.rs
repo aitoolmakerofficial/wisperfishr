@@ -58,6 +58,15 @@ pub enum CoreError {
     #[error("download failed: {0}")]
     Download(String),
 
+    #[error("checksum mismatch for {0}: the file was rejected")]
+    ChecksumMismatch(String),
+
+    #[error("unsafe or damaged model archive: {0}")]
+    UnsafeArchive(String),
+
+    #[error("model archive has no {0}")]
+    ArchiveIncomplete(String),
+
     #[error("download incomplete: {name}: got {done} of {total} bytes")]
     DownloadIncomplete { name: String, done: u64, total: u64 },
 
