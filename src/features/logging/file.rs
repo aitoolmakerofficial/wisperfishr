@@ -110,8 +110,17 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
             (Error, format!("{what}: {error}"))
         }
         Event::Catalog(_) => return None,
+        Event::Onboarding(st) => (Debug, format!("onboarding: {:?}", st.step)),
+        Event::OnboardingFinished(_) => (Info, "onboarding finished".into()),
         Event::DownloadApproved(jobs) => (Info, format!("download approved: {} file(s)", jobs.len())),
         Event::DownloadProgress { .. } => return None,
+        Event::DownloadCancelRequested => (Info, "download cancel requested".into()),
+        Event::DownloadCancelled => (Info, "download cancelled".into()),
+        Event::VerifyRequested { id, .. } => (Info, format!("verify requested: {id}")),
+        Event::ModelVerified { id, files } => {
+            let official = files.iter().filter(|(_, c)| *c == crate::core::types::FileCheck::Official).count();
+            (Info, format!("verified {id}: {official}/{} files official", files.len()))
+        }
         Event::DownloadFinished => (Info, "download finished".into()),
         Event::DownloadFailed(e) => (Error, format!("download failed: {e}")),
         Event::SettingsChanged(_) => (Info, "settings applied".into()),

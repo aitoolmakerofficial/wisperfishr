@@ -4,3 +4,4 @@
 *.part
 *.log
 /config.toml.bak
+/verified-models.toml

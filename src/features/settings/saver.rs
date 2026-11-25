@@ -10,11 +10,12 @@ use super::TomlProvider;
 pub struct SettingsSaver {
     store: TomlProvider,
     /// Last saved/loaded state; the initial `SettingsChanged` does not rewrite the file.
-    last: Settings,
+    /// `None` on first launch: the first settings are always written.
+    last: Option<Settings>,
 }
 
 impl SettingsSaver {
-    pub fn new(store: TomlProvider, loaded: Settings) -> Self {
+    pub fn new(store: TomlProvider, loaded: Option<Settings>) -> Self {
         Self { store, last: loaded }
     }
 }
@@ -28,11 +29,11 @@ impl Listener for SettingsSaver {
         let Event::SettingsChanged(s) = event else {
             return;
         };
-        if *s == self.last {
+        if self.last.as_ref() == Some(s) {
             return;
         }
         match self.store.save(s) {
-            Ok(()) => self.last = s.clone(),
+            Ok(()) => self.last = Some(s.clone()),
             Err(e) => ctx.events.publish(Event::Error(CoreError::SettingsSave(e.to_string()))),
         }
     }

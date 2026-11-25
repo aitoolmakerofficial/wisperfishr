@@ -3,6 +3,7 @@
 pub mod capture;
 pub mod clipboard;
 pub mod hotkey;
+pub mod locale;
 pub mod logging;
 pub mod metrics;
 pub mod models;

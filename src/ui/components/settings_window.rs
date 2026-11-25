@@ -11,8 +11,9 @@ use crate::core::catalog;
 use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
-use crate::core::types::{ActiveDevice, DeviceSource};
+use crate::core::types::{ActiveDevice, DeviceSource, FileCheck};
 use crate::ui::theme::{style, UiTheme};
+use crate::ui::components::download_indicator;
 use crate::ui::view_model::{CatalogFilter, DownloadState, ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::button::{Button, Kind, Size};
 use crate::ui::widgets::status_badge::{self, Tone};
@@ -80,7 +81,68 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
         .show(ctx, |ui| content(ui, vm, theme, s, section, size, out));
     if modal.inner || modal.should_close() {
         vm.settings_window = None;
+        vm.model_card = None;
+        return;
     }
+
+    // The model card: its own surface over the settings, which stay as they are below it.
+    let Some(model) = vm.model_card.and_then(catalog::model).filter(|m| m.card.is_some()) else {
+        vm.model_card = None;
+        return;
+    };
+    let card_size = size - egui::vec2(sp.xxl, sp.xxl);
+    let surface = egui::Modal::new(egui::Id::unique("model_card_surface"))
+        .frame(frame::card(theme))
+        .show(ctx, |ui| card_surface(ui, vm, theme, s, model.id, card_size, out));
+    if surface.inner || surface.should_close() {
+        vm.model_card = None;
+    }
+}
+
+/// Title, subtitle and the close button aligned to the top of the title. Returns true on close.
+fn header(ui: &mut egui::Ui, theme: &UiTheme, title: &str, subtitle: &str, close: &str) -> bool {
+    let (p, t) = (&theme.palette, &theme.typography);
+    let mut clicked = false;
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.label(RichText::new(title).size(t.heading).color(p.text));
+            ui.label(RichText::new(subtitle).size(t.caption).color(p.muted));
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            clicked = IconButton::new(Icon::Close, close).show(ui, theme).clicked();
+        });
+    });
+    clicked
+}
+
+/// The model card surface; returns true to close it.
+fn card_surface(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, id: &'static str, size: egui::Vec2, out: &mut Vec<Command>) -> bool {
+    let (sp, g, t) = (&theme.spacing, &theme.geometry, &theme.typography);
+    let ss = &s.settings_window;
+    ui.set_min_size(size);
+    ui.set_max_size(size);
+    style::apply_typography(ui.style_mut(), t);
+    let name = catalog::model(id).map_or(id, |m| m.name);
+    let mut close = header(ui, theme, name, ss.open_card, ss.close);
+    ui.separator();
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        frame::footer_row(ui, g.control_default, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close |= Button::new(Kind::Primary, ss.close).show(ui, theme).clicked();
+            });
+        });
+        ui.add_space(sp.xs);
+        ui.separator();
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            let mut area = egui::ScrollArea::vertical().id_salt("model_card").auto_shrink([false, false]);
+            if std::mem::take(&mut vm.model_card_fresh) {
+                area = area.vertical_scroll_offset(0.0);
+            }
+            area.show(ui, |ui| model_card(ui, vm, theme, s, id, out));
+        });
+    });
+    close
 }
 
 /// Returns `true` to close.
@@ -92,19 +154,9 @@ fn content(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, 
     ui.set_max_size(size);
     style::apply_typography(ui.style_mut(), t);
 
-    // Header: title and subtitle, close button.
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.label(RichText::new(s.settings).size(t.heading).color(p.text));
-            ui.label(RichText::new(ss.subtitle).size(t.caption).color(p.muted));
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if IconButton::new(Icon::Close, ss.close).show(ui, theme).clicked() {
-                close = true;
-            }
-        });
-    });
+    if header(ui, theme, s.settings, ss.subtitle, ss.close) {
+        close = true;
+    }
     ui.separator();
 
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -477,8 +529,8 @@ fn download_confirmation(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme,
             }
             ui.add_space(theme.spacing.sm);
         }
-        DownloadState::Running(line) => {
-            status_badge::show(ui, theme, Tone::Busy, &format!("{} {line}", s.status_downloading));
+        DownloadState::Running(p) => {
+            status_badge::show(ui, theme, Tone::Busy, &format!("{} {}", s.status_downloading, p.line()));
             ui.add_space(theme.spacing.sm);
         }
         DownloadState::Hidden => {}
@@ -558,6 +610,7 @@ fn model_catalog(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Se
         .collect();
     let mut shown_any = false;
     let mut install = None;
+    let mut open_card = None;
     for (id, name, meta, downloadable) in entries {
         let installed = vm.installed(id);
         let visible = match vm.catalog_filter {
@@ -574,17 +627,24 @@ fn model_catalog(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Se
             ui.spacing_mut().item_spacing.y = theme.spacing.xs / 2.0;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(name).size(t.body).color(p.text));
-                if !installed && downloadable {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if Button::new(Kind::Secondary, ss.install).size(Size::Small).enabled(!locked).show(ui, theme).clicked() {
-                            install = Some(id);
-                        }
-                    });
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !installed && downloadable && Button::new(Kind::Secondary, ss.install).size(Size::Small).enabled(!locked).show(ui, theme).clicked() {
+                        install = Some(id);
+                    }
+                    if catalog::model(id).is_some_and(|m| m.card.is_some())
+                        && Button::new(Kind::Ghost, ss.open_card).size(Size::Small).show(ui, theme).clicked()
+                    {
+                        open_card = Some(id);
+                    }
+                });
             });
             ui.label(RichText::new(model_hint(id, ss)).size(t.caption).color(p.muted));
             ui.label(RichText::new(meta).size(t.caption).color(p.faint));
-            let (tone, status) = if installed { (Tone::Done, ss.filter_installed) } else { (Tone::Error, ss.model_missing) };
+            let (tone, status) = match (installed, vm.verified(id)) {
+                (true, true) => (Tone::Done, ss.card_status_verified),
+                (true, false) => (Tone::Ready, ss.card_status_unverified),
+                _ => (Tone::Error, ss.model_missing),
+            };
             status_badge::show(ui, theme, tone, status);
             if !installed && !downloadable {
                 let dir = catalog::model(id).map(|m| m.dir(&root)).unwrap_or_default();
@@ -600,6 +660,141 @@ fn model_catalog(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &Se
     if let Some(id) = install {
         vm.offer_install(id);
     }
+    if open_card.is_some() {
+        vm.model_card = open_card;
+        vm.model_card_fresh = true;
+    }
+}
+
+/// Model card (replaces the Models section): facts, status, checksum, sources and licenses.
+fn model_card(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, id: &'static str, out: &mut Vec<Command>) {
+    let (ss, sp, t, p) = (&s.settings_window, &theme.spacing, &theme.typography, &theme.palette);
+    let Some((m, card)) = catalog::model(id).and_then(|m| m.card.as_ref().map(|c| (m, c))) else {
+        vm.model_card = None;
+        return;
+    };
+
+    let dir = vm.settings.as_ref().map(|st| m.dir(&st.models.root));
+    let running = match &vm.download {
+        DownloadState::Running(progress) if progress.dest.is_some() && progress.dest == dir => Some(progress.clone()),
+        _ => None,
+    };
+    ui.horizontal(|ui| {
+        let (installed, verified) = (vm.installed(id), vm.verified(id));
+        let (tone, status) = match (&running, installed, verified) {
+            (Some(progress), ..) => (Tone::Busy, download_indicator::stage_label(progress.stage, s)),
+            (None, true, true) => (Tone::Done, ss.card_status_verified),
+            (None, true, false) => (Tone::Ready, ss.card_status_unverified),
+            _ => (Tone::Error, ss.model_missing),
+        };
+        ui.label(RichText::new(ss.card_status).size(t.caption).color(p.muted));
+        status_badge::show(ui, theme, tone, status);
+        if running.is_some() {
+            if Button::new(Kind::Secondary, s.cancel).size(Size::Small).show(ui, theme).clicked() {
+                out.push(Command::CancelDownload);
+            }
+        } else if !installed && m.downloadable() && Button::new(Kind::Secondary, ss.install).size(Size::Small).enabled(!vm.busy()).show(ui, theme).clicked() {
+            vm.offer_install(id);
+        }
+        if installed && running.is_none() {
+            let verifying = vm.verifying.as_deref() == Some(id);
+            let label = if verifying { ss.verifying } else { ss.verify };
+            if Button::new(Kind::Secondary, label).icon(Icon::Check).size(Size::Small).enabled(!verifying).show(ui, theme).clicked() {
+                out.push(Command::VerifyModel(id.to_owned()));
+            }
+        }
+    });
+    if let Some(files) = vm.checks.get(id) {
+        ui.add_space(sp.xs);
+        for (name, check) in files {
+            let (tone, text, sha) = match check {
+                FileCheck::Official => (Tone::Done, ss.check_official, None),
+                FileCheck::Different { sha256 } => (Tone::Error, ss.check_different, Some(sha256)),
+                FileCheck::Missing => (Tone::Error, ss.check_missing, None),
+                FileCheck::NoReference { sha256 } => (Tone::Ready, ss.check_no_reference, Some(sha256)),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(name).size(t.caption).color(p.text).monospace());
+                status_badge::chip(ui, theme, tone, text);
+                if let Some(sha) = sha {
+                    ui.add(egui::Label::new(RichText::new(sha).size(t.caption).color(p.muted).monospace()).selectable(true));
+                }
+            });
+        }
+    }
+    if let Some(progress) = &running {
+        ui.label(RichText::new(progress.line()).size(t.caption).color(p.muted).monospace());
+    }
+    download_confirmation(ui, vm, theme, s, out);
+    ui.add_space(sp.md);
+
+    let mb = |n: u64| format!("{} {}", n / 1_000_000, ss.mb);
+    let mut facts: Vec<(&str, String)> = vec![
+        (ss.card_developer, card.developer.to_owned()),
+        (ss.card_distribution, card.distribution.to_owned()),
+        (ss.card_parameters, card.parameters.to_owned()),
+        (ss.card_quantization, card.quantization.to_owned()),
+        (ss.card_engine, catalog::ENGINE_NAME.to_owned()),
+        (ss.card_runtime, card.runtime.to_owned()),
+        (ss.card_languages, crate::ui::i18n::fill(ss.card_languages_value, &[&card.languages_total.to_string()])),
+        (ss.card_processing, ss.card_processing_value.to_owned()),
+    ];
+    if let Some(a) = &m.archive {
+        facts.push((ss.card_archive_size, format!("\u{2248} {}", mb(a.bytes))));
+    }
+    if let Some(n) = m.installed_mb {
+        facts.push((ss.card_installed_size, format!("\u{2248} {}", mb(u64::from(n) * 1_000_000))));
+    }
+    let row = t.caption * 1.7;
+    egui::Grid::new("model_card_facts").num_columns(2).spacing([sp.lg, 0.0]).min_row_height(row).show(ui, |ui| {
+        ui.spacing_mut().interact_size.y = row;
+        for (label, value) in facts {
+            ui.label(RichText::new(label).size(t.caption).color(p.muted));
+            ui.label(RichText::new(value).size(t.caption).color(p.text));
+            ui.end_row();
+        }
+    });
+
+    if let Some(a) = &m.archive {
+        ui.add_space(sp.md);
+        ui.label(RichText::new(ss.card_sha_expected).size(t.caption).color(p.muted));
+        ui.horizontal_wrapped(|ui| {
+            ui.add(egui::Label::new(RichText::new(a.sha256).monospace().size(t.caption).color(p.text)).selectable(true));
+            if Button::new(Kind::Ghost, s.copy).icon(Icon::Copy).size(Size::Small).show(ui, theme).clicked() {
+                ui.ctx().copy_text(a.sha256.to_owned());
+            }
+        });
+        let (result, color) = if vm.verified(id) { (ss.card_sha_match, p.success) } else { (ss.card_sha_not_checked, p.danger) };
+        ui.label(RichText::new(format!("{}: {result}", ss.card_sha_result)).size(t.caption).color(color));
+    }
+
+    ui.add_space(sp.md);
+    ui.label(RichText::new(ss.card_links).size(t.body).color(p.text).strong());
+    for (label, url) in [
+        (ss.link_original, card.original_url),
+        (ss.link_repo, catalog::ENGINE_REPO_URL),
+        (ss.link_release, card.release_url),
+        (ss.link_runtime, catalog::RUNTIME_REPO_URL),
+        (catalog::VAD_NAME, catalog::VAD_REPO_URL),
+    ] {
+        ui.hyperlink_to(label, url).on_hover_text(url);
+    }
+
+    ui.add_space(sp.md);
+    ui.label(RichText::new(ss.card_licenses).size(t.body).color(p.text).strong());
+    for (label, what, license, url) in [
+        (ss.license_model, m.name, card.license, card.license_url),
+        (ss.license_engine, catalog::ENGINE_NAME, catalog::ENGINE_LICENSE, catalog::ENGINE_LICENSE_URL),
+        (ss.license_runtime, catalog::RUNTIME_NAME, catalog::RUNTIME_LICENSE, catalog::RUNTIME_LICENSE_URL),
+        ("VAD", catalog::VAD_NAME, catalog::VAD_LICENSE, catalog::VAD_LICENSE_URL),
+    ] {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("{label}: {what} \u{2014}")).size(t.caption).color(p.muted));
+            ui.hyperlink_to(license, url).on_hover_text(url);
+        });
+    }
+    ui.add_space(sp.xs);
+    ui.label(RichText::new(card.attribution).size(t.caption).color(p.muted).italics());
 }
 
 fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {

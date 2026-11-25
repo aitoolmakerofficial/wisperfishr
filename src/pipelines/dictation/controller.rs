@@ -178,7 +178,7 @@ impl Controller {
             }
             Command::ReloadModels => self.reload_models(),
             Command::DownloadModels(model) => {
-                let jobs = self.settings.install_jobs(&model);
+                let jobs = self.factory.models.install_jobs(&self.settings.models.root, &model);
                 if !jobs.is_empty() {
                     self.bus.publish(Event::DownloadApproved(jobs));
                 }
@@ -187,6 +187,10 @@ impl Controller {
                 self.bus.publish(Event::CopyRequested { transcript: self.transcript.clone() });
             }
             Command::RefreshDevices => self.refresh_devices(true),
+            Command::CancelDownload => self.bus.publish(Event::DownloadCancelRequested),
+            Command::VerifyModel(id) => {
+                self.bus.publish(Event::VerifyRequested { id, root: self.settings.models.root.clone() });
+            }
             Command::ApplySettings(s) => self.apply_settings(s),
         }
     }
@@ -202,6 +206,10 @@ impl Controller {
             self.active = active.clone();
             self.bus.publish(Event::Devices { names, active });
         }
+    }
+
+    fn publish_catalog(&self) {
+        self.bus.publish(Event::Catalog(self.factory.models.catalog_status(&self.settings.models.root)));
     }
 
     fn error(&self, e: CoreError) {
@@ -305,7 +313,7 @@ impl Controller {
         self.post = None;
         self.parts = None;
         self.models = Models::Loading;
-        self.bus.publish(Event::Catalog(self.settings.catalog_status()));
+        self.publish_catalog();
         self.bus.publish(Event::ModelsLoading);
 
         // Load on a separate thread so commands keep flowing (Art. 5.3).
@@ -385,7 +393,7 @@ impl Controller {
 
     fn load_failed(&mut self, e: CoreError) {
         self.models = Models::Failed;
-        let files_missing = self.settings.model_files_missing();
+        let files_missing = self.factory.models.files_missing(&self.settings);
         self.bus.publish(Event::ModelsFailed { error: e, files_missing });
     }
 
@@ -452,7 +460,7 @@ impl Controller {
         self.settings = new;
         self.bus.publish(Event::SettingsChanged(self.settings.clone()));
         if root_changed {
-            self.bus.publish(Event::Catalog(self.settings.catalog_status()));
+            self.publish_catalog();
         }
         if capture_changed && self.state == State::Idle {
             self.refresh_devices(false);

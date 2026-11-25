@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 
 use crate::core::error::{CoreError, HotkeyState};
 use crate::core::events::{Command, Event};
-use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, MetricsSnapshot, ModelStatus, Settings};
+use crate::core::catalog;
+use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, FileCheck, MetricsSnapshot, ModelStatus, Settings};
+use crate::ui::components::download_indicator::DownloadProgress;
 
 /// Audio levels kept for the meter (more than its bars).
 pub const LEVEL_HISTORY: usize = 64;
@@ -30,8 +32,7 @@ pub enum DownloadState {
     Hidden,
     /// Install was pressed in the Models section: the files of `model` await confirmation.
     Offer { model: String, jobs: Vec<DownloadJob> },
-    /// Progress line (file name and MiB), empty until the first progress event.
-    Running(String),
+    Running(DownloadProgress),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,8 +46,8 @@ pub enum SessionState {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AppStatus {
     ModelsLoading,
-    /// Download running; the progress line.
-    Downloading(String),
+    /// The model of the current speech language is downloading.
+    Downloading(DownloadProgress),
     /// Model files are missing; the reason.
     ModelsMissing(CoreError),
     /// Model files exist but failed to load; the reason.
@@ -129,6 +130,14 @@ pub struct ViewModel {
     pub edits: Edits,
     /// Open settings window and its section.
     pub settings_window: Option<SettingsSection>,
+    /// The model card shown over the whole settings window.
+    pub model_card: Option<&'static str>,
+    /// The card was just opened: start at its top.
+    pub model_card_fresh: bool,
+    /// Model being re-hashed by Verify.
+    pub verifying: Option<String>,
+    /// Last Verify result per model, file by file.
+    pub checks: std::collections::HashMap<String, Vec<(String, FileCheck)>>,
     /// The widget button was double-clicked: bring the widget back to the main window.
     pub widget_reset: bool,
 
@@ -162,6 +171,10 @@ impl Default for ViewModel {
             hotkey: None,
             edits: Edits::default(),
             settings_window: None,
+            model_card: None,
+            model_card_fresh: false,
+            verifying: None,
+            checks: std::collections::HashMap::new(),
             widget_reset: false,
             metrics: MetricsSnapshot::default(),
             last_error: None,
@@ -199,7 +212,7 @@ impl ViewModel {
         match (&self.session, &self.model, &self.download) {
             (SessionState::Recording(_), ..) => AppStatus::Recording,
             (SessionState::Finishing, ..) => AppStatus::Finishing,
-            (_, _, DownloadState::Running(line)) => AppStatus::Downloading(line.clone()),
+            (_, _, DownloadState::Running(p)) if self.for_current_model(p) => AppStatus::Downloading(p.clone()),
             (_, ModelState::Failed { error, files_missing: true }, _) => AppStatus::ModelsMissing(error.clone()),
             (_, ModelState::Failed { error, files_missing: false }, _) => AppStatus::ModelsFailed(error.clone()),
             (_, ModelState::NotLoaded | ModelState::Loading, _) => AppStatus::ModelsLoading,
@@ -209,6 +222,14 @@ impl ViewModel {
                 None => AppStatus::Ready,
             },
         }
+    }
+
+    /// The download feeds the current language's model or the VAD model (unknown = yes).
+    fn for_current_model(&self, p: &DownloadProgress) -> bool {
+        let (Some(dest), Some(s)) = (&p.dest, &self.settings) else {
+            return true;
+        };
+        dest.starts_with(s.stt_dir()) || *dest == catalog::vad_path(&s.models.root)
     }
 
     /// The current notice, if still fresh.
@@ -228,6 +249,10 @@ impl ViewModel {
 
     pub fn installed(&self, id: &str) -> bool {
         self.model_status(id).is_some_and(|m| m.installed)
+    }
+
+    pub fn verified(&self, id: &str) -> bool {
+        self.model_status(id).is_some_and(|m| m.verified)
     }
 
     /// Install pressed: show the files to confirm, or nothing when nothing is missing.
@@ -268,13 +293,21 @@ impl ViewModel {
             }
             Event::ModelsFailed { error, files_missing } => self.model = ModelState::Failed { error, files_missing },
             Event::Catalog(models) => self.catalog = models,
-            Event::DownloadApproved(_) => self.download = DownloadState::Running(String::new()),
-            Event::DownloadProgress { name, done, total } => {
-                let mib = |b: u64| b as f64 / 1_048_576.0;
-                self.download = DownloadState::Running(match total {
-                    Some(t) => format!("{name}: {:.1} / {:.1} MiB", mib(done), mib(t)),
-                    None => format!("{name}: {:.1} MiB", mib(done)),
-                });
+            Event::DownloadApproved(_) | Event::DownloadProgress { .. } => {
+                if let Some(p) = DownloadProgress::from_event(&event) {
+                    self.download = DownloadState::Running(p);
+                }
+            }
+            Event::DownloadCancelled => self.download = DownloadState::Hidden,
+            Event::DownloadCancelRequested => {}
+            Event::VerifyRequested { id, .. } => self.verifying = Some(id),
+            Event::ModelVerified { id, files } => {
+                let official = !files.is_empty() && files.iter().all(|(_, c)| *c == FileCheck::Official);
+                if let Some(m) = self.catalog.iter_mut().find(|m| m.id == id) {
+                    m.verified = m.installed && official;
+                }
+                self.verifying = None;
+                self.checks.insert(id, files);
             }
             Event::DownloadFinished => {
                 self.download = DownloadState::Hidden;
@@ -342,6 +375,7 @@ impl ViewModel {
             }
             Event::Metrics(m) => self.metrics = m,
             Event::Error(e) => self.last_error = Some(e),
+            Event::Onboarding(_) | Event::OnboardingFinished(_) => {}
         }
     }
 
@@ -362,7 +396,7 @@ impl ViewModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::Phrase;
+    use crate::core::types::{DownloadStage, Phrase};
 
     fn phrase(t: &str) -> Event {
         Event::PhraseReady(Phrase { text: t.into(), audio_secs: 2.0, decode_secs: 0.5 })
@@ -463,18 +497,32 @@ mod tests {
     fn download_progress_is_a_status() {
         let mut vm = ViewModel::default();
         vm.apply(Event::DownloadApproved(Vec::new()));
-        assert_eq!(vm.status(), AppStatus::Downloading(String::new()));
-        vm.apply(Event::DownloadProgress { name: "a.onnx".into(), done: 1_048_576, total: None });
-        assert_eq!(vm.status(), AppStatus::Downloading("a.onnx: 1.0 MiB".into()));
+        assert_eq!(vm.status(), AppStatus::Downloading(DownloadProgress::default()));
+        let ev = Event::DownloadProgress { name: "a.onnx".into(), dest: "m/a.onnx".into(), stage: DownloadStage::Downloading, done: 1_048_576, total: None };
+        vm.apply(ev.clone());
+        assert_eq!(vm.status(), AppStatus::Downloading(DownloadProgress::from_event(&ev).unwrap()));
+    }
+
+    #[test]
+    fn download_of_another_model_is_not_the_status() {
+        let mut vm = ready();
+        let s = Settings::default();
+        vm.apply(Event::SettingsChanged(s.clone()));
+        let other = catalog::model("qwen3").unwrap().dir(&s.models.root).join("encoder.int8.onnx");
+        vm.apply(Event::DownloadProgress { name: "e".into(), dest: other, stage: DownloadStage::Downloading, done: 1, total: None });
+        assert_ne!(std::mem::discriminant(&vm.status()), std::mem::discriminant(&AppStatus::Downloading(DownloadProgress::default())));
+        let current = s.stt_dir().join("encoder.int8.onnx");
+        vm.apply(Event::DownloadProgress { name: "e".into(), dest: current, stage: DownloadStage::Downloading, done: 1, total: None });
+        assert!(matches!(vm.status(), AppStatus::Downloading(_)));
     }
 
     #[test]
     fn install_offers_only_missing_files() {
         let mut vm = ViewModel::default();
-        let job = DownloadJob { url: "u".into(), dest: "d".into() };
+        let job = DownloadJob::file("u", "d".into());
         vm.apply(Event::Catalog(vec![
-            ModelStatus { id: "parakeet".into(), installed: false, downloads: vec![job.clone()] },
-            ModelStatus { id: "qwen3".into(), installed: true, downloads: Vec::new() },
+            ModelStatus { id: "parakeet".into(), installed: false, verified: false, downloads: vec![job.clone()] },
+            ModelStatus { id: "qwen3".into(), installed: true, verified: false, downloads: Vec::new() },
         ]));
         assert!(vm.installed("qwen3") && !vm.installed("parakeet") && !vm.installed("nope"));
         vm.offer_install("qwen3");

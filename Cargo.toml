@@ -27,13 +27,18 @@ toml = "1"
 # Errors / logging
 thiserror = "2"
 log = "0.4"
-# First-launch model download (only after explicit user confirmation)
+# Model download (only after explicit user confirmation), SHA-256 check, .tar.bz2 unpacking
 ureq = "3"
+sha2 = "0.11"
+bzip2 = "0.6"
+tar = "0.4"
 
 # Global hotkey (RegisterHotKey). Same version eframe already pulls in.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Storage_FileSystem",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",

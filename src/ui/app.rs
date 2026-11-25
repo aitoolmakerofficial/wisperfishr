@@ -124,7 +124,7 @@ impl eframe::App for RustyfishApp {
             bottom_bar::show(ui, vm, theme, s, &mut out);
         });
         egui::CentralPanel::default().frame(frame::panel_halves(theme, true, true)).show(ui, |ui| {
-            transcript::show(ui, vm, theme, s);
+            transcript::show(ui, vm, theme, s, &mut out);
         });
 
         settings_window::show(&ctx, vm, theme, s, &mut out);
