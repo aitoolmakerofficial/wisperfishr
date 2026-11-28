@@ -5,7 +5,9 @@
 //! post-processing finishes and reports `SessionEnded` to the controller.
 
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
@@ -96,13 +98,15 @@ pub(super) type LoadStt = Box<dyn FnOnce() -> Result<Box<dyn SttProvider>, CoreE
 
 /// Long-lived recognizer: loads the model, reports the engine name or the error, then lives
 /// until its input is dropped. Segments queued during loading wait in the input channel.
-/// Without a model it only passes end markers on, so sessions still end.
+/// Without a model it only passes end markers on, so sessions still end. While `discard` is set
+/// (cancel) queued segments are skipped instead of recognized.
 pub(super) fn spawn_recognizer(
     load: LoadStt,
     loaded: impl FnOnce(Result<String, CoreError>, f32) + Send + 'static,
     input: Receiver<RecIn>,
     out: Sender<PostIn>,
     bus: EventBus,
+    discard: Arc<AtomicBool>,
 ) -> io::Result<JoinHandle<()>> {
     thread::Builder::new().name("recognizer".into()).spawn(move || {
         let t = Instant::now();
@@ -123,6 +127,7 @@ pub(super) fn spawn_recognizer(
         };
         for msg in input {
             match msg {
+                RecIn::Segment(_) if discard.load(Ordering::Relaxed) => {}
                 RecIn::Segment(seg) => match stt.transcribe(&seg) {
                     Ok(p) if !p.text.is_empty() => {
                         let _ = out.send(PostIn::Phrase(p));

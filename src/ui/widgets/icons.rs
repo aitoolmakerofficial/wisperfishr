@@ -32,11 +32,13 @@ pub enum Icon {
     Widget,
     /// The STT model is unloaded: a crescent moon with a "z".
     Sleep,
+    /// LLM processing: a four-point sparkle.
+    Sparkle,
 }
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 20] = [
+    pub const ALL: [Icon; 21] = [
         Icon::Mic,
         Icon::Stop,
         Icon::Copy,
@@ -57,6 +59,7 @@ impl Icon {
         Icon::StarFilled,
         Icon::Widget,
         Icon::Sleep,
+        Icon::Sparkle,
     ];
 }
 
@@ -171,6 +174,16 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
             .map(|&(x, half)| line(&[(x, 8.0 - half), (x, 8.0 + half)]))
             .collect(),
         Icon::Star => vec![closed(&star_points())],
+        Icon::Sparkle => vec![closed(&[
+            (8.0, 1.5),
+            (9.5, 6.5),
+            (14.5, 8.0),
+            (9.5, 9.5),
+            (8.0, 14.5),
+            (6.5, 9.5),
+            (1.5, 8.0),
+            (6.5, 6.5),
+        ])],
         Icon::Widget => vec![
             Shape::rect_stroke(
                 Rect::from_min_max(g.p(1.5, 4.5), g.p(14.5, 11.5)),

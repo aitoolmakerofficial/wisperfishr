@@ -40,6 +40,8 @@ pub enum SessionState {
     Idle,
     Recording(CaptureInfo),
     Finishing,
+    /// The LLM is rewriting the transcript.
+    Processing,
 }
 
 /// What the window shows as its overall state (amber plan, section 3: state map).
@@ -55,7 +57,10 @@ pub enum AppStatus {
     Ready,
     Recording,
     Finishing,
+    Processing,
     TextReady,
+    /// The shown text was rewritten by the LLM.
+    Processed,
     /// The last error; the transcript is kept.
     Error(CoreError),
 }
@@ -74,17 +79,19 @@ pub enum SettingsSection {
     Language,
     Audio,
     Models,
+    PostProcessing,
     Hotkeys,
     Widget,
     Advanced,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 7] = [
+    pub const ALL: [SettingsSection; 8] = [
         Self::General,
         Self::Language,
         Self::Audio,
         Self::Models,
+        Self::PostProcessing,
         Self::Hotkeys,
         Self::Widget,
         Self::Advanced,
@@ -104,7 +111,10 @@ pub enum CatalogFilter {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edits {
     pub hotkey: String,
+    pub cancel_hotkey: String,
     pub models_root: String,
+    pub llm_base_url: String,
+    pub llm_model: String,
 }
 
 #[derive(Debug, Clone)]
@@ -117,7 +127,10 @@ pub struct ViewModel {
     pub catalog_filter: CatalogFilter,
     pub session: SessionState,
 
+    /// The shown text: the transcript, or the LLM's version of it.
     pub transcript: String,
+    /// The transcript while `transcript` holds the processed text.
+    original: Option<String>,
     pub audio_secs: f32,
     pub decode_secs: f32,
     pub last_rtf: Option<f32>,
@@ -163,6 +176,7 @@ impl Default for ViewModel {
             catalog_filter: CatalogFilter::All,
             session: SessionState::Idle,
             transcript: String::new(),
+            original: None,
             audio_secs: 0.0,
             decode_secs: 0.0,
             last_rtf: None,
@@ -195,6 +209,14 @@ impl ViewModel {
         !matches!(self.session, SessionState::Idle)
     }
 
+    pub fn processing(&self) -> bool {
+        self.session == SessionState::Processing
+    }
+
+    pub fn processed(&self) -> bool {
+        self.original.is_some()
+    }
+
     pub fn models_ready(&self) -> bool {
         matches!(self.model, ModelState::Ready { .. })
     }
@@ -203,21 +225,26 @@ impl ViewModel {
         matches!(self.model, ModelState::Sleeping { .. })
     }
 
-    /// Record is available with loaded or sleeping models and no session running or finishing.
+    /// Record is available with loaded or sleeping models and no session running or finishing;
+    /// while the LLM processes, only when the hidden `block_recording` setting is off.
     pub fn can_record(&self) -> bool {
-        (self.models_ready() || self.models_sleeping()) && !self.busy()
+        let blocked = self.settings.as_ref().is_none_or(|s| s.llm.block_recording);
+        let free = !self.busy() || (self.processing() && !blocked);
+        (self.models_ready() || self.models_sleeping()) && free
     }
 
     pub fn status(&self) -> AppStatus {
         match (&self.session, &self.model, &self.download) {
             (SessionState::Recording(_), ..) => AppStatus::Recording,
             (SessionState::Finishing, ..) => AppStatus::Finishing,
+            (SessionState::Processing, ..) => AppStatus::Processing,
             (_, _, DownloadState::Running(p)) if self.for_current_model(p) => AppStatus::Downloading(p.clone()),
             (_, ModelState::Failed { error, files_missing: true }, _) => AppStatus::ModelsMissing(error.clone()),
             (_, ModelState::Failed { error, files_missing: false }, _) => AppStatus::ModelsFailed(error.clone()),
             (_, ModelState::NotLoaded | ModelState::Loading, _) => AppStatus::ModelsLoading,
             _ => match &self.last_error {
                 Some(e) => AppStatus::Error(e.clone()),
+                None if self.processed() => AppStatus::Processed,
                 None if !self.transcript.is_empty() => AppStatus::TextReady,
                 None => AppStatus::Ready,
             },
@@ -321,7 +348,10 @@ impl ViewModel {
             Event::SettingsChanged(s) => {
                 self.edits = Edits {
                     hotkey: s.hotkey.binding.clone(),
+                    cancel_hotkey: s.hotkey.cancel_binding.clone(),
                     models_root: s.models.root.display().to_string(),
+                    llm_base_url: s.llm.base_url.clone(),
+                    llm_model: s.llm.model.clone(),
                 };
                 self.settings = Some(s);
             }
@@ -331,6 +361,9 @@ impl ViewModel {
             }
             Event::HotkeyStatus(state) => self.hotkey = Some(state),
             Event::SessionStarted(info) => {
+                if let Some(original) = self.original.take() {
+                    self.transcript = original;
+                }
                 self.session = SessionState::Recording(info);
                 self.last_error = None;
                 self.levels.clear();
@@ -363,11 +396,22 @@ impl ViewModel {
             }
             Event::TranscriptCleared => {
                 self.transcript.clear();
+                self.original = None;
                 self.audio_secs = 0.0;
                 self.decode_secs = 0.0;
                 self.last_rtf = None;
                 self.last_error = None;
             }
+            Event::ProcessingRequested { .. } => {
+                self.session = SessionState::Processing;
+                self.last_error = None;
+            }
+            Event::ProcessingFinished { text } => {
+                self.original = Some(std::mem::replace(&mut self.transcript, text));
+                self.session = SessionState::Idle;
+            }
+            Event::ProcessingFailed(_) | Event::ProcessingCancelled => self.session = SessionState::Idle,
+            Event::ProcessingStarted | Event::ProcessingCancelRequested | Event::PipelineFinished { .. } => {}
             Event::CopyRequested { .. } => {}
             Event::Copied => {
                 self.notice = Some((Notice::Copied, now));
@@ -571,5 +615,40 @@ mod tests {
         ));
         // No-op change sends nothing.
         assert!(vm.change_settings(|_| {}).is_none());
+    }
+
+    #[test]
+    fn llm_processing_blocks_recording_and_shows_the_processed_text() {
+        let mut vm = ready();
+        vm.apply(Event::SettingsChanged(Settings::default()));
+        vm.apply(Event::SessionStarted(info()));
+        vm.apply(phrase("ну привет"));
+        vm.apply(Event::SessionStopped { transcript: "ну привет".into() });
+        vm.apply(Event::ProcessingRequested { transcript: "ну привет".into(), language: "ru".into(), profile: "for-human".into() });
+        assert_eq!(vm.status(), AppStatus::Processing);
+        assert!(!vm.can_record());
+
+        vm.apply(Event::ProcessingFinished { text: "Привет.".into() });
+        assert_eq!(vm.transcript, "Привет.");
+        assert_eq!(vm.status(), AppStatus::Processed);
+        assert!(vm.can_record());
+
+        // A new recording continues the original transcript, not the processed text.
+        vm.apply(Event::SessionStarted(info()));
+        assert_eq!(vm.transcript, "ну привет");
+        vm.apply(Event::TranscriptCleared);
+        assert!(!vm.processed() && vm.transcript.is_empty());
+    }
+
+    #[test]
+    fn failed_or_cancelled_processing_keeps_the_transcript() {
+        for end in [Event::ProcessingCancelled, Event::ProcessingFailed(CoreError::LlmEmpty)] {
+            let mut vm = ready();
+            vm.apply(phrase("текст"));
+            vm.apply(Event::ProcessingRequested { transcript: "текст".into(), language: "ru".into(), profile: "for-human".into() });
+            vm.apply(end);
+            assert_eq!(vm.transcript, "текст");
+            assert!(!vm.processing() && !vm.processed());
+        }
     }
 }

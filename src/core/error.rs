@@ -85,6 +85,27 @@ pub enum CoreError {
 
     #[error("I/O error: {0}")]
     Io(String),
+
+    #[error("LLM server is not reachable at {0}")]
+    LlmUnreachable(String),
+
+    #[error("LLM server answered HTTP {0}")]
+    LlmHttp(u16),
+
+    #[error("LLM request timed out after {0} s")]
+    LlmTimeout(u32),
+
+    #[error("LLM answer is malformed: {0}")]
+    LlmMalformed(String),
+
+    #[error("LLM answer is empty")]
+    LlmEmpty,
+
+    #[error("LLM answer is not written in the expected language")]
+    LlmWrongScript,
+
+    #[error("the LLM refused to rewrite the transcript")]
+    LlmRefused,
 }
 
 impl From<std::io::Error> for CoreError {

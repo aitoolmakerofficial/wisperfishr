@@ -12,4 +12,5 @@ pub mod preprocess;
 pub mod settings;
 pub mod sound_cues;
 pub mod stt;
+pub mod transcript_processing;
 pub mod vad;

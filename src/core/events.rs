@@ -27,6 +27,9 @@ pub enum Command {
     CopyTranscript,
     /// Replace settings; published as `SettingsChanged`, persisted by a listener.
     ApplySettings(Settings),
+    /// Cancel hotkey: ends a recording without the tail and without LLM processing, or aborts
+    /// the running LLM processing. Nothing is copied automatically afterwards.
+    Cancel,
 }
 
 /// What happened. Published to the `EventBus`.
@@ -75,6 +78,18 @@ pub enum Event {
     /// Session finished, tail flushed. Carries the full session transcript (Art. 4.6).
     SessionStopped { transcript: String },
     TranscriptCleared,
+    /// The pipeline is complete; carries the final text (the transcript, or the processed text
+    /// when LLM processing ran). Never published after cancel or a processing failure (Art. 4.6).
+    PipelineFinished { text: String },
+
+    // LLM processing of the whole transcript
+    ProcessingRequested { transcript: String, language: String, profile: String },
+    ProcessingStarted,
+    ProcessingFinished { text: String },
+    ProcessingFailed(CoreError),
+    /// Cancel was pressed; the processor closes the stream at the next chunk.
+    ProcessingCancelRequested,
+    ProcessingCancelled,
 
     // Clipboard
     /// Explicit copy request carrying the transcript (from `Command::CopyTranscript`).

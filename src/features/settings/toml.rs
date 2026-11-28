@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::catalog;
 use crate::core::error::CoreError;
 use crate::core::types::{
-    CaptureSettings, ClipboardSettings, HotkeySettings, LoggingSettings,
+    CaptureSettings, ClipboardSettings, HotkeySettings, LlmSettings, LoggingSettings,
     ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
     UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
 };
@@ -164,6 +164,7 @@ struct FeaturesV2 {
     postprocess: PostProcessV2,
     clipboard: ClipboardV2,
     hotkey: HotkeyV2,
+    llm: LlmV2,
     sound_cues: SoundCuesV2,
     logging: LoggingV2,
     models: ModelsV2,
@@ -213,6 +214,20 @@ struct ClipboardV2 {
 #[serde(default)]
 struct HotkeyV2 {
     binding: String,
+    cancel_binding: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct LlmV2 {
+    enabled: bool,
+    profile: String,
+    backend: String,
+    base_url: String,
+    model: String,
+    reasoning: bool,
+    timeout_secs: u32,
+    block_recording: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -286,7 +301,17 @@ impl From<&Settings> for FileV2 {
                 },
                 postprocess: PostProcessV2 { chain: s.postprocess.chain.clone() },
                 clipboard: ClipboardV2 { auto_copy: s.clipboard.auto_copy },
-                hotkey: HotkeyV2 { binding: s.hotkey.binding.clone() },
+                hotkey: HotkeyV2 { binding: s.hotkey.binding.clone(), cancel_binding: s.hotkey.cancel_binding.clone() },
+                llm: LlmV2 {
+                    enabled: s.llm.enabled,
+                    profile: s.llm.profile.clone(),
+                    backend: s.llm.backend.clone(),
+                    base_url: s.llm.base_url.clone(),
+                    model: s.llm.model.clone(),
+                    reasoning: s.llm.reasoning,
+                    timeout_secs: s.llm.timeout_secs,
+                    block_recording: s.llm.block_recording,
+                },
                 sound_cues: SoundCuesV2 {
                     enabled: s.sound_cues.enabled,
                     provider: s.sound_cues.provider.clone(),
@@ -341,7 +366,17 @@ impl From<FileV2> for Settings {
             },
             postprocess: PostProcessSettings { chain: x.postprocess.chain },
             clipboard: ClipboardSettings { auto_copy: x.clipboard.auto_copy },
-            hotkey: HotkeySettings { binding: x.hotkey.binding },
+            hotkey: HotkeySettings { binding: x.hotkey.binding, cancel_binding: x.hotkey.cancel_binding },
+            llm: LlmSettings {
+                enabled: x.llm.enabled,
+                profile: x.llm.profile,
+                backend: x.llm.backend,
+                base_url: x.llm.base_url,
+                model: x.llm.model,
+                reasoning: x.llm.reasoning,
+                timeout_secs: x.llm.timeout_secs,
+                block_recording: x.llm.block_recording,
+            },
             models: ModelsSettings {
                 root: models_root(x.models.root, x.stt.model_dir.as_deref()),
                 languages: x.models.languages,
@@ -380,6 +415,7 @@ default_from_settings! {
     VadV2 => |f| f.features.vad;
     ClipboardV2 => |f| f.features.clipboard;
     HotkeyV2 => |f| f.features.hotkey;
+    LlmV2 => |f| f.features.llm;
     SoundCuesV2 => |f| f.features.sound_cues;
     LoggingV2 => |f| f.features.logging;
     ModelsV2 => |f| f.features.models;
@@ -519,6 +555,28 @@ min_silence_duration = 1.0
         assert_eq!(s.hotkey.binding, "F9");
         assert_eq!(s.vad.min_silence_duration, 1.0);
         assert_eq!(s.vad.threshold, Settings::default().vad.threshold);
+    }
+
+    #[test]
+    fn llm_section_defaults_and_roundtrip() {
+        let s = from_toml("version = 2
+").unwrap();
+        assert_eq!(s.llm, LlmSettings::default());
+        assert!(!s.llm.enabled && s.llm.timeout_secs == 120 && s.llm.block_recording);
+        assert_eq!(s.hotkey.cancel_binding, "Ctrl+Shift+X");
+
+        let s = from_toml("version = 2
+[features.llm]
+enabled = true
+timeout_secs = 30
+[features.hotkey]
+cancel_binding = \"\"
+").unwrap();
+        assert!(s.llm.enabled);
+        assert_eq!(s.llm.timeout_secs, 30);
+        assert_eq!(s.llm.base_url, "http://127.0.0.1:1234");
+        assert!(s.hotkey.cancel_binding.is_empty());
+        assert_eq!(from_toml(&to_toml(&s).unwrap()).unwrap(), s);
     }
 
     #[test]

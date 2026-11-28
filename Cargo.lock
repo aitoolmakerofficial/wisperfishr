@@ -3302,6 +3302,7 @@ dependencies = [
  "log",
  "resvg",
  "serde",
+ "serde_json",
  "sha2",
  "sherpa-onnx",
  "sysinfo",

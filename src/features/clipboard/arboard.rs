@@ -1,7 +1,7 @@
 //! `AutoCopyListener`: system clipboard via arboard.
 //!
-//! Copies the full transcript once on `SessionStopped` when auto-copy is enabled
-//! (never per phrase, Art. 4.6), and on every explicit `CopyRequested`.
+//! Copies the final text once on `PipelineFinished` when auto-copy is enabled
+//! (never per phrase, never after cancel, Art. 4.6), and on every explicit `CopyRequested`.
 
 use crate::core::error::CoreError;
 use crate::core::events::Event;
@@ -56,7 +56,7 @@ impl Listener for AutoCopyListener {
     fn on_event(&mut self, event: &Event, ctx: &ListenerContext) {
         match event {
             Event::SettingsChanged(s) => self.auto_copy = s.clipboard.auto_copy,
-            Event::SessionStopped { transcript } if self.auto_copy => self.copy(transcript, ctx),
+            Event::PipelineFinished { text } if self.auto_copy => self.copy(text, ctx),
             Event::CopyRequested { transcript } => self.copy(transcript, ctx),
             _ => {}
         }
@@ -85,19 +85,20 @@ mod tests {
     }
 
     #[test]
-    fn auto_copy_only_on_stop_never_per_phrase() {
+    fn auto_copy_only_when_the_pipeline_finishes() {
         let (mut l, log, ctx) = setup(true);
         let phrase = Phrase { text: "hello".into(), audio_secs: 1.0, decode_secs: 0.1 };
         l.on_event(&Event::PhraseReady(phrase), &ctx);
-        assert!(log.lock().unwrap().is_empty(), "must not copy per phrase");
         l.on_event(&Event::SessionStopped { transcript: "hello world".into() }, &ctx);
-        assert_eq!(*log.lock().unwrap(), ["hello world"]);
+        assert!(log.lock().unwrap().is_empty(), "must not copy per phrase or on Stop");
+        l.on_event(&Event::PipelineFinished { text: "Hello, world.".into() }, &ctx);
+        assert_eq!(*log.lock().unwrap(), ["Hello, world."]);
     }
 
     #[test]
     fn auto_copy_off_ignores_stop_but_copy_button_works() {
         let (mut l, log, ctx) = setup(false);
-        l.on_event(&Event::SessionStopped { transcript: "x".into() }, &ctx);
+        l.on_event(&Event::PipelineFinished { text: "x".into() }, &ctx);
         assert!(log.lock().unwrap().is_empty());
         l.on_event(&Event::CopyRequested { transcript: "y".into() }, &ctx);
         assert_eq!(*log.lock().unwrap(), ["y"]);
@@ -107,7 +108,7 @@ mod tests {
     fn copied_event_published() {
         let (mut l, _log, ctx) = setup(true);
         let rx = ctx.events.subscribe();
-        l.on_event(&Event::SessionStopped { transcript: "z".into() }, &ctx);
+        l.on_event(&Event::PipelineFinished { text: "z".into() }, &ctx);
         assert_eq!(rx.try_recv(), Ok(Event::Copied));
     }
 }
