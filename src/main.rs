@@ -97,6 +97,11 @@ fn wire(
     let saved = (!first_launch).then(|| settings.clone());
     bus.spawn_listener(Box::new(SettingsSaver::new(store, saved)), commands.clone())?;
     bus.spawn_listener(Box::new(features::sound_cues::SynthCueListener::new()), commands.clone())?;
+    let processing_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let processor = features::transcript_processing::TranscriptProcessor::new(&settings.llm, processing_cancel.clone());
+    bus.spawn_listener(Box::new(processor), commands.clone())?;
+    let cancel_listener = features::transcript_processing::ProcessingCancelListener::new(processing_cancel);
+    bus.spawn_listener(Box::new(cancel_listener), commands.clone())?;
 
     // Sources.
     features::metrics::spawn(bus.clone(), Duration::from_millis(500))?;

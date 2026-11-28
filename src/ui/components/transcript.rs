@@ -25,7 +25,9 @@ pub fn status_line(status: &AppStatus, s: &Strings) -> (Tone, String) {
         AppStatus::Ready => (Tone::Ready, s.status_ready.to_owned()),
         AppStatus::Recording => (Tone::Recording, s.status_recording.to_owned()),
         AppStatus::Finishing => (Tone::Busy, s.status_finishing.to_owned()),
+        AppStatus::Processing => (Tone::Busy, s.status_processing.to_owned()),
         AppStatus::TextReady => (Tone::Done, s.status_text_ready.to_owned()),
+        AppStatus::Processed => (Tone::Done, s.status_processed.to_owned()),
         AppStatus::Error(e) => (Tone::Error, s.error(e)),
     }
 }
@@ -119,6 +121,13 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
             key_hint: None,
             action: None,
         },
+        AppStatus::Processing => EmptyState {
+            icon: Icon::Sparkle,
+            title: s.status_processing,
+            body: s.empty_processing_body,
+            key_hint: None,
+            action: None,
+        },
         AppStatus::Error(_) => EmptyState {
             icon: Icon::Alert,
             title: s.empty_error_title,
@@ -126,7 +135,7 @@ fn empty(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, status
             key_hint: None,
             action: None,
         },
-        AppStatus::Ready | AppStatus::TextReady => EmptyState {
+        AppStatus::Ready | AppStatus::TextReady | AppStatus::Processed => EmptyState {
             icon: Icon::Wave,
             title: s.empty_ready_title,
             body: s.empty_ready_body,
@@ -212,7 +221,9 @@ mod tests {
             AppStatus::Ready,
             AppStatus::Recording,
             AppStatus::Finishing,
+            AppStatus::Processing,
             AppStatus::TextReady,
+            AppStatus::Processed,
             AppStatus::Error(CoreError::Stt("boom".into())),
         ];
         let labels: Vec<String> = all.iter().map(|st| status_line(st, s).1).collect();

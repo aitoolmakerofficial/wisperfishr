@@ -151,6 +151,7 @@ pub struct Settings {
     pub postprocess: PostProcessSettings,
     pub clipboard: ClipboardSettings,
     pub hotkey: HotkeySettings,
+    pub llm: LlmSettings,
     pub models: ModelsSettings,
     pub sound_cues: SoundCuesSettings,
     pub logging: LoggingSettings,
@@ -336,6 +337,41 @@ pub struct ClipboardSettings {
 pub struct HotkeySettings {
     /// e.g. "Ctrl+Shift+Space" or "F9". Empty = off.
     pub binding: String,
+    /// Cancel hotkey. Empty = off.
+    pub cancel_binding: String,
+}
+
+/// LLM processing of the whole transcript after Stop.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LlmSettings {
+    pub enabled: bool,
+    /// Built-in profile id.
+    pub profile: String,
+    /// "openai_compat" now; "llama_cpp" later.
+    pub backend: String,
+    /// Server root; requests go to `<base_url>/v1/chat/completions`.
+    pub base_url: String,
+    /// Model id sent to the server; empty = the server's loaded model.
+    pub model: String,
+    pub reasoning: bool,
+    pub timeout_secs: u32,
+    /// Start is refused while processing runs. Not shown in the settings window.
+    pub block_recording: bool,
+}
+
+impl Default for LlmSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            profile: "for-human".into(),
+            backend: "openai_compat".into(),
+            base_url: "http://127.0.0.1:1234".into(),
+            model: String::new(),
+            reasoning: false,
+            timeout_secs: 120,
+            block_recording: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -374,7 +410,8 @@ impl Default for Settings {
             },
             postprocess: PostProcessSettings::default(),
             clipboard: ClipboardSettings { auto_copy: false },
-            hotkey: HotkeySettings { binding: "Ctrl+Shift+Space".into() },
+            hotkey: HotkeySettings { binding: "Ctrl+Shift+Space".into(), cancel_binding: "Ctrl+Shift+X".into() },
+            llm: LlmSettings::default(),
             models: ModelsSettings {
                 root: PathBuf::from("models"),
                 languages: catalog::ASSIGNABLE_LANGUAGES

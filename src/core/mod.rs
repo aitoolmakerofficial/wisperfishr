@@ -9,6 +9,7 @@ pub mod error;
 pub mod events;
 pub mod interfaces;
 pub mod level;
+pub mod llm_profiles;
 pub mod onboarding;
 pub mod types;
 pub mod version;

@@ -4,7 +4,9 @@
 //! Implementations live in `features/<feature>/<technology>.rs` (Art. 3).
 
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use super::bus::CommandSender;
 use super::error::CoreError;
@@ -99,6 +101,34 @@ pub trait ModelStore: Send + Sync {
         let root = &s.models.root;
         !self.installed(root, s.stt_model().id) || !self.installed(root, catalog::VAD_ID)
     }
+}
+
+// ---------------------------------------------------------------------------
+// LLM processing of the whole transcript
+// ---------------------------------------------------------------------------
+
+/// One request of the transcript processor to its LLM backend.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LlmRequest {
+    pub system: String,
+    pub user: String,
+    pub temperature: f32,
+    pub reasoning: bool,
+    pub timeout: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LlmOutcome {
+    Completed(String),
+    /// `cancel` was set: the stream was closed and the server told to stop generating.
+    Cancelled,
+}
+
+/// LLM backend of the transcript processor. One streamed completion per call; the stream stops
+/// as soon as `cancel` is set. Partial text is never returned.
+pub trait TranscriptLlmBackend: Send {
+    fn name(&self) -> &str;
+    fn stream_completion(&self, request: &LlmRequest, cancel: &AtomicBool) -> Result<LlmOutcome, CoreError>;
 }
 
 // ---------------------------------------------------------------------------

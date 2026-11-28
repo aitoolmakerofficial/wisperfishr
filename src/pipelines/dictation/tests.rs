@@ -449,3 +449,119 @@ fn stt_settings_changed_while_sleeping_apply_on_wake() {
     assert_eq!(session_device(&cmd, &ev), "default");
     assert_eq!(*loads.lock().unwrap(), 2);
 }
+
+// ---------------------------------------------------------------------------
+// LLM processing and cancel
+// ---------------------------------------------------------------------------
+
+fn llm_settings() -> Settings {
+    let mut s = Settings::default();
+    s.llm.enabled = true;
+    s.expected_language = "ru".into();
+    s
+}
+
+/// Like `start_with`, but also hands out the bus to play the transcript processor.
+fn start_with_bus(settings: Settings, frames: Vec<f32>) -> (CommandSender, Receiver<Event>, EventBus) {
+    let bus = EventBus::new();
+    let events = bus.subscribe();
+    let (commands, rx) = CommandSender::channel();
+    super::spawn(settings, factory(frames), bus.clone(), rx).unwrap();
+    wait_for(&events, |e| matches!(e, Event::ModelsReady { .. }));
+    (commands, events, bus)
+}
+
+fn record(cmd: &CommandSender, ev: &Receiver<Event>) -> Vec<Event> {
+    cmd.send(Command::Start);
+    wait_for(ev, |e| matches!(e, Event::SessionStarted(_)));
+    cmd.send(Command::Stop);
+    wait_for(ev, |e| matches!(e, Event::SessionStopped { .. }))
+}
+
+#[test]
+fn without_llm_the_pipeline_finishes_with_the_transcript() {
+    let (cmd, ev) = start(vec![1.0]);
+    record(&cmd, &ev);
+    let seen = wait_for(&ev, |e| matches!(e, Event::PipelineFinished { .. }));
+    assert_eq!(seen.last(), Some(&Event::PipelineFinished { text: "w1".into() }));
+    assert!(!seen.iter().any(|e| matches!(e, Event::ProcessingRequested { .. })));
+}
+
+#[test]
+fn with_llm_stop_requests_processing_and_the_result_finishes_the_pipeline() {
+    let (cmd, ev, bus) = start_with_bus(llm_settings(), vec![1.0]);
+    record(&cmd, &ev);
+    let seen = wait_for(&ev, |e| matches!(e, Event::ProcessingRequested { .. }));
+    assert_eq!(
+        seen.last(),
+        Some(&Event::ProcessingRequested { transcript: "w1".into(), language: "ru".into(), profile: "for-human".into() })
+    );
+    // Start is refused while processing runs.
+    cmd.send(Command::Start);
+    let seen = quiet(&ev, Duration::from_millis(150));
+    assert!(!seen.iter().any(|e| matches!(e, Event::SessionStarted(_)) || matches!(e, Event::PipelineFinished { .. })), "{seen:?}");
+
+    bus.publish(Event::ProcessingFinished { text: "W1.".into() });
+    wait_for(&ev, |e| *e == Event::PipelineFinished { text: "W1.".into() });
+    cmd.send(Command::CopyTranscript);
+    wait_for(&ev, |e| *e == Event::CopyRequested { transcript: "W1.".into() });
+    cmd.send(Command::Clear);
+    wait_for(&ev, |e| *e == Event::TranscriptCleared);
+    cmd.send(Command::CopyTranscript);
+    wait_for(&ev, |e| *e == Event::CopyRequested { transcript: String::new() });
+}
+
+#[test]
+fn cancel_during_processing_and_a_failure_never_finish_the_pipeline() {
+    let (cmd, ev, bus) = start_with_bus(llm_settings(), vec![1.0]);
+    record(&cmd, &ev);
+    wait_for(&ev, |e| matches!(e, Event::ProcessingRequested { .. }));
+    cmd.send(Command::Cancel);
+    wait_for(&ev, |e| *e == Event::ProcessingCancelRequested);
+    bus.publish(Event::ProcessingCancelled);
+    let seen = quiet(&ev, Duration::from_millis(150));
+    assert!(!seen.iter().any(|e| matches!(e, Event::PipelineFinished { .. })), "{seen:?}");
+    cmd.send(Command::CopyTranscript);
+    wait_for(&ev, |e| *e == Event::CopyRequested { transcript: "w1".into() });
+
+    record(&cmd, &ev);
+    wait_for(&ev, |e| matches!(e, Event::ProcessingRequested { .. }));
+    bus.publish(Event::ProcessingFailed(CoreError::LlmTimeout(120)));
+    let seen = quiet(&ev, Duration::from_millis(150));
+    assert!(!seen.iter().any(|e| matches!(e, Event::PipelineFinished { .. })), "{seen:?}");
+    // Idle again: a new recording starts.
+    cmd.send(Command::Start);
+    wait_for(&ev, |e| matches!(e, Event::SessionStarted(_)));
+}
+
+#[test]
+fn cancel_while_recording_skips_processing_and_auto_copy() {
+    let (cmd, ev, _bus) = start_with_bus(llm_settings(), vec![1.0, 0.0, 2.0]);
+    cmd.send(Command::Start);
+    wait_for(&ev, |e| matches!(e, Event::SessionStarted(_)));
+    cmd.send(Command::Cancel);
+    let seen = wait_for(&ev, |e| matches!(e, Event::SessionStopped { .. }));
+    assert!(seen.iter().any(|e| *e == Event::SessionFinishing));
+    let after = quiet(&ev, Duration::from_millis(150));
+    let all: Vec<&Event> = seen.iter().chain(after.iter()).collect();
+    assert!(
+        !all.iter().any(|e| matches!(e, Event::ProcessingRequested { .. } | Event::PipelineFinished { .. })),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn cancel_when_idle_does_nothing() {
+    let (cmd, ev) = start(vec![1.0]);
+    cmd.send(Command::Cancel);
+    let seen = quiet(&ev, Duration::from_millis(100));
+    assert!(!seen.iter().any(|e| matches!(e, Event::ProcessingCancelRequested | Event::SessionFinishing)), "{seen:?}");
+}
+
+#[test]
+fn empty_transcript_with_llm_is_not_processed() {
+    let (cmd, ev, _bus) = start_with_bus(llm_settings(), vec![]);
+    record(&cmd, &ev);
+    let seen = wait_for(&ev, |e| matches!(e, Event::PipelineFinished { .. }));
+    assert!(!seen.iter().any(|e| matches!(e, Event::ProcessingRequested { .. })));
+}

@@ -12,6 +12,7 @@ use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
 use crate::core::types::{ActiveDevice, DeviceSource, FileCheck};
+use crate::core::llm_profiles as profiles;
 use crate::ui::theme::{style, UiTheme};
 use crate::ui::components::download_indicator;
 use crate::ui::view_model::{CatalogFilter, DownloadState, ModelState, SettingsSection, ViewModel};
@@ -33,6 +34,7 @@ pub fn section_text(section: SettingsSection, ss: &SettingsStrings) -> (Icon, &'
         SettingsSection::Language => (Icon::Language, ss.language, ss.language_desc),
         SettingsSection::Audio => (Icon::Mic, ss.audio, ss.audio_desc),
         SettingsSection::Models => (Icon::Chip, ss.models, ss.models_desc),
+        SettingsSection::PostProcessing => (Icon::Sparkle, ss.postprocessing, ss.postprocessing_desc),
         SettingsSection::Hotkeys => (Icon::Keyboard, ss.hotkeys, ss.hotkeys_desc),
         SettingsSection::Widget => (Icon::Widget, ss.widget, ss.widget_desc),
         SettingsSection::Advanced => (Icon::Gear, ss.advanced, ss.advanced_desc),
@@ -190,12 +192,15 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
             ui.set_min_size(egui::vec2(sidebar, body));
             ui.label(RichText::new(ss.sections_caption).size(t.caption).color(p.faint));
             ui.add_space(sp.xs);
-            for sec in SettingsSection::ALL {
-                let (icon, title, _) = section_text(sec, ss);
-                if nav_item::show(ui, theme, icon, title, sec == section).clicked() {
-                    vm.settings_window = Some(sec);
+            // Scrolls in a short window instead of pushing the footer out.
+            egui::ScrollArea::vertical().id_salt("settings_nav").auto_shrink([false, false]).show(ui, |ui| {
+                for sec in SettingsSection::ALL {
+                    let (icon, title, _) = section_text(sec, ss);
+                    if nav_item::show(ui, theme, icon, title, sec == section).clicked() {
+                        vm.settings_window = Some(sec);
+                    }
                 }
-            }
+            });
         });
         ui.add(egui::Separator::default().spacing(SEPARATOR_SPACING));
         ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), body), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -215,6 +220,7 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                         SettingsSection::Language => language(ui, vm, theme, ss, out),
                         SettingsSection::Audio => audio(ui, vm, theme, ss, out),
                         SettingsSection::Models => models(ui, vm, theme, s, out),
+                        SettingsSection::PostProcessing => postprocessing(ui, vm, theme, ss, out),
                         SettingsSection::Hotkeys => hotkeys(ui, vm, theme, s, out),
                         SettingsSection::Widget => widget(ui, vm, theme, ss, out),
                         SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
@@ -810,13 +816,112 @@ fn hotkeys(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, 
         let binding = vm.edits.hotkey.trim().to_owned();
         out.extend(vm.change_settings(|s| s.hotkey.binding = binding));
     }
-    let (text, color) = match &vm.hotkey {
-        None => return,
-        Some(HotkeyState::Active) => (ss.hotkey_active.to_owned(), theme.palette.success),
-        Some(HotkeyState::Off) => (ss.hotkey_off.to_owned(), theme.palette.muted),
-        Some(HotkeyState::Failed(e)) => (s.error(e), theme.palette.muted),
-    };
-    ui.label(RichText::new(text).size(theme.typography.caption).color(color));
+    if let Some(state) = &vm.hotkey {
+        let (text, color) = match state {
+            HotkeyState::Active => (ss.hotkey_active.to_owned(), theme.palette.success),
+            HotkeyState::Off => (ss.hotkey_off.to_owned(), theme.palette.muted),
+            HotkeyState::Failed(e) => (s.error(e), theme.palette.muted),
+        };
+        ui.label(RichText::new(text).size(theme.typography.caption).color(color));
+        ui.add_space(theme.spacing.md);
+    }
+    let mut apply = false;
+    stacked(ui, theme, ss.cancel_hotkey, ss.cancel_hotkey_desc, |ui| {
+        let field = text_input::show(ui, theme, &mut vm.edits.cancel_hotkey, "Ctrl+Shift+X", width);
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        apply = entered || Button::new(Kind::Secondary, ss.apply).show(ui, theme).clicked();
+    });
+    if apply {
+        let binding = vm.edits.cancel_hotkey.trim().to_owned();
+        out.extend(vm.change_settings(|s| s.hotkey.cancel_binding = binding));
+    }
+}
+
+const LLM_TIMEOUTS: [u32; 4] = [30, 60, 120, 300];
+
+fn postprocessing(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.clone() else { return };
+    let llm = &st.llm;
+    let width = theme.geometry.select_width;
+
+    let mut enabled = llm.enabled;
+    row(ui, theme, ss.llm_enabled, ss.llm_enabled_desc, |ui| {
+        if toggle::switch(ui, theme, &mut enabled, ss.llm_enabled, true).changed() {
+            out.extend(vm.change_settings(|s| s.llm.enabled = enabled));
+        }
+    });
+
+    let options: Vec<(String, String)> = profiles::BUILTIN
+        .iter()
+        .map(|p| (p.id.to_owned(), profile_name(p.id, ss).to_owned()))
+        .collect();
+    let mut profile = llm.profile.clone();
+    let label = shown(&options, &profile);
+    row(ui, theme, ss.llm_profile, ss.llm_profile_desc, |ui| {
+        if select::show(ui, theme, "llm_profile", &mut profile, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.llm.profile = profile));
+        }
+    });
+
+    if let Some(p) = profiles::find(&llm.profile) {
+        caption(ui, theme, ss.llm_prompt, ss.llm_prompt_desc);
+        ui.add_space(theme.spacing.xs);
+        egui::ScrollArea::vertical().id_salt("llm_prompt").max_height(theme.typography.body * 9.0).show(ui, |ui| {
+            let mut text = p.system;
+            ui.add(
+                egui::TextEdit::multiline(&mut text)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_width(f32::INFINITY),
+            );
+        });
+        ui.add_space(theme.spacing.md);
+    }
+
+    let field_width = wide(ui, theme, theme.geometry.control_small * 3.0);
+    let mut apply_url = false;
+    stacked(ui, theme, ss.llm_server, ss.llm_server_desc, |ui| {
+        let field = text_input::show(ui, theme, &mut vm.edits.llm_base_url, "http://127.0.0.1:1234", field_width);
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        apply_url = entered || Button::new(Kind::Secondary, ss.apply).show(ui, theme).clicked();
+    });
+    if apply_url {
+        let url = vm.edits.llm_base_url.trim().to_owned();
+        out.extend(vm.change_settings(|s| s.llm.base_url = url));
+    }
+    let mut apply_model = false;
+    stacked(ui, theme, ss.llm_model, ss.llm_model_desc, |ui| {
+        let field = text_input::show(ui, theme, &mut vm.edits.llm_model, ss.llm_model_hint, field_width);
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        apply_model = entered || Button::new(Kind::Secondary, ss.apply).show(ui, theme).clicked();
+    });
+    if apply_model {
+        let model = vm.edits.llm_model.trim().to_owned();
+        out.extend(vm.change_settings(|s| s.llm.model = model));
+    }
+
+    let mut reasoning = llm.reasoning;
+    row(ui, theme, ss.llm_reasoning, ss.llm_reasoning_desc, |ui| {
+        if toggle::switch(ui, theme, &mut reasoning, ss.llm_reasoning, true).changed() {
+            out.extend(vm.change_settings(|s| s.llm.reasoning = reasoning));
+        }
+    });
+
+    let options: Vec<(u32, String)> = LLM_TIMEOUTS.iter().map(|t| (*t, format!("{t} s"))).collect();
+    let mut timeout = llm.timeout_secs;
+    let label = shown(&options, &timeout);
+    row(ui, theme, ss.llm_timeout, ss.llm_timeout_desc, |ui| {
+        if select::show(ui, theme, "llm_timeout", &mut timeout, &options, &label, width).changed() {
+            out.extend(vm.change_settings(|s| s.llm.timeout_secs = timeout));
+        }
+    });
+}
+
+/// Localized name of a built-in profile.
+pub fn profile_name<'a>(id: &str, ss: &'a SettingsStrings) -> &'a str {
+    match id {
+        "for-human" => ss.profile_for_human,
+        _ => "",
+    }
 }
 
 fn widget(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {

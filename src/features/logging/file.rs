@@ -155,6 +155,16 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
             (Info, format!("session stopped: {} chars", transcript.chars().count()))
         }
         Event::TranscriptCleared => (Info, "transcript cleared".into()),
+        Event::PipelineFinished { text } => (Info, format!("pipeline finished: {} chars", text.chars().count())),
+        Event::ProcessingRequested { transcript, language, profile } => (
+            Info,
+            format!("llm processing requested: {} chars, language {language}, profile {profile}", transcript.chars().count()),
+        ),
+        Event::ProcessingStarted => (Info, "llm processing started".into()),
+        Event::ProcessingFinished { text } => (Info, format!("llm processing finished: {} chars", text.chars().count())),
+        Event::ProcessingFailed(e) => (Error, format!("llm processing failed: {e}")),
+        Event::ProcessingCancelRequested => (Info, "llm processing cancel requested".into()),
+        Event::ProcessingCancelled => (Info, "llm processing cancelled".into()),
         Event::CopyRequested { .. } => (Info, "copy requested".into()),
         Event::Copied => (Info, "copied to clipboard".into()),
         Event::Metrics(m) => (
@@ -197,6 +207,9 @@ mod tests {
             Event::PhraseReady(p),
             Event::SessionStopped { transcript: SECRET.into() },
             Event::CopyRequested { transcript: SECRET.into() },
+            Event::PipelineFinished { text: SECRET.into() },
+            Event::ProcessingRequested { transcript: SECRET.into(), language: "en".into(), profile: "for-human".into() },
+            Event::ProcessingFinished { text: SECRET.into() },
         ];
         for e in &events {
             let (_, line) = describe(e).expect("logged");

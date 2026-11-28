@@ -6,6 +6,25 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Added
+- LLM processing of the whole transcript: with Settings → Post-processing → LLM processing on,
+  the transcript is rewritten after Stop by the built-in profile
+  "For a human" through an OpenAI-compatible server such as LM Studio. The answer is streamed,
+  cleaned and checked to be in the expected language; only the processed text is shown and
+  auto-copied, marked in the status. Reasoning is off by default; time limit 120 s.
+  A refusal of the model ("I can't rewrite this message…") is not taken as the result: the
+  transcript stays and an error is shown.
+- Cancel hotkey (default `Ctrl+Shift+X`, Settings → Hotkeys): ends a recording without the last
+  phrase or aborts LLM processing and closes the connection, so the server stops generating.
+  Nothing is copied automatically after cancel or a processing error.
+- `[features.llm]` section and `features.hotkey.cancel_binding` in `config.toml`.
+
+### Changed
+- Auto-copy fires once when the pipeline finishes (after Stop, or after LLM processing when it
+  is on) instead of on Stop.
+- A new recording cannot start while LLM processing runs.
+- The section list of the settings window scrolls in a short window.
+
 ## [1.7.0] - 2026-11-25
 
 ### Added

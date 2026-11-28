@@ -3,7 +3,9 @@
 //! Owns the session state and the session transcript (source of truth), loads models,
 //! starts/stops sessions and publishes everything that happens to the bus.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,6 +28,8 @@ enum Inbox {
     SttWoke { result: Result<String, CoreError>, secs: f32 },
     /// Time to look for connected or disconnected input devices.
     DevicesTick,
+    /// Result of the LLM processing of the transcript.
+    Processing(Event),
 }
 
 /// How often input devices are listed while idle (cpal has no plug-in notifications).
@@ -45,6 +49,8 @@ enum State {
     Idle,
     Recording,
     Finishing,
+    /// The transcript is being rewritten by an LLM profile after Stop.
+    Processing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +83,12 @@ struct Controller {
     /// Since when the pipeline has been idle with the STT model loaded.
     idle_since: Instant,
     transcript: String,
+    /// The text the LLM made of `transcript`; shown and copied instead of it.
+    processed: Option<String>,
+    /// Cancel during a recording: queued segments are skipped, late phrases dropped and the
+    /// session ends without LLM processing and without auto-copy.
+    cancelled: bool,
+    discard: Arc<AtomicBool>,
     /// A reload was requested while loading; run it when the current load finishes.
     reload_pending: bool,
     /// Settings that need a reload changed during a recording; reload when it ends.
@@ -108,6 +120,20 @@ pub fn spawn(
         }
     })?;
 
+    let results = bus.subscribe();
+    let processing = inbox_tx.clone();
+    thread::Builder::new().name("processing-results".into()).spawn(move || {
+        for ev in results {
+            let wanted = matches!(
+                ev,
+                Event::ProcessingFinished { .. } | Event::ProcessingFailed(_) | Event::ProcessingCancelled
+            );
+            if wanted && processing.send(Inbox::Processing(ev)).is_err() {
+                return;
+            }
+        }
+    })?;
+
     let tick = inbox_tx.clone();
     thread::Builder::new().name("device-poll".into()).spawn(move || loop {
         thread::sleep(DEVICE_POLL);
@@ -129,6 +155,9 @@ pub fn spawn(
         post: None,
         idle_since: Instant::now(),
         transcript: String::new(),
+        processed: None,
+        cancelled: false,
+        discard: Arc::new(AtomicBool::new(false)),
         reload_pending: false,
         reload_after_session: false,
         devices: Vec::new(),
@@ -158,6 +187,7 @@ impl Controller {
                     self.sleep_when_idle();
                 }
                 Inbox::DevicesTick => {}
+                Inbox::Processing(ev) => self.on_processing_result(ev),
             }
         }
     }
@@ -167,10 +197,11 @@ impl Controller {
             Command::Start => self.start(),
             Command::Stop => self.stop(),
             Command::Toggle => match self.state {
-                State::Idle => self.start(),
+                State::Idle | State::Processing => self.start(),
                 State::Recording => self.stop(),
                 State::Finishing => {}
             },
+            Command::Cancel => self.cancel(),
             Command::Clear => {
                 if self.state == State::Idle {
                     self.clear();
@@ -184,7 +215,7 @@ impl Controller {
                 }
             }
             Command::CopyTranscript => {
-                self.bus.publish(Event::CopyRequested { transcript: self.transcript.clone() });
+                self.bus.publish(Event::CopyRequested { transcript: self.shown().to_owned() });
             }
             Command::RefreshDevices => self.refresh_devices(true),
             Command::CancelDownload => self.bus.publish(Event::DownloadCancelRequested),
@@ -218,10 +249,22 @@ impl Controller {
 
     fn clear(&mut self) {
         self.transcript.clear();
+        self.processed = None;
         self.bus.publish(Event::TranscriptCleared);
     }
 
+    fn shown(&self) -> &str {
+        self.processed.as_deref().unwrap_or(&self.transcript)
+    }
+
     fn start(&mut self) {
+        if self.state == State::Processing {
+            if self.settings.llm.block_recording {
+                return;
+            }
+            self.bus.publish(Event::ProcessingCancelRequested);
+            self.state = State::Idle;
+        }
         if self.state != State::Idle {
             return;
         }
@@ -248,6 +291,9 @@ impl Controller {
                 return self.error(e);
             }
         };
+        self.processed = None;
+        self.cancelled = false;
+        self.discard.store(false, Ordering::Relaxed);
         match Session::start(capture, parts, recognizer, self.bus.clone()) {
             Ok((session, info)) => {
                 self.session = Some(session);
@@ -275,7 +321,30 @@ impl Controller {
         self.bus.publish(Event::SessionFinishing);
     }
 
+    /// Cancel hotkey: a recording ends without its tail, processing is aborted; nothing is
+    /// copied automatically in either case.
+    fn cancel(&mut self) {
+        match self.state {
+            State::Recording | State::Finishing => {
+                self.cancelled = true;
+                self.discard.store(true, Ordering::Relaxed);
+                if self.state == State::Recording {
+                    if let Some(s) = self.session.as_mut() {
+                        s.stop();
+                    }
+                    self.state = State::Finishing;
+                    self.bus.publish(Event::SessionFinishing);
+                }
+            }
+            State::Processing => self.bus.publish(Event::ProcessingCancelRequested),
+            State::Idle => {}
+        }
+    }
+
     fn on_phrase(&mut self, p: Phrase) {
+        if self.cancelled {
+            return;
+        }
         if !self.transcript.is_empty() {
             self.transcript.push(' ');
         }
@@ -293,8 +362,35 @@ impl Controller {
         }
         self.state = State::Idle;
         self.idle_since = Instant::now();
+        self.discard.store(false, Ordering::Relaxed);
         self.bus.publish(Event::SessionStopped { transcript: self.transcript.clone() });
+        let cancelled = std::mem::take(&mut self.cancelled);
+        if !cancelled && self.settings.llm.enabled && !self.transcript.trim().is_empty() {
+            self.state = State::Processing;
+            self.bus.publish(Event::ProcessingRequested {
+                transcript: self.transcript.clone(),
+                language: self.settings.expected_language.clone(),
+                profile: self.settings.llm.profile.clone(),
+            });
+        } else if !cancelled {
+            self.bus.publish(Event::PipelineFinished { text: self.transcript.clone() });
+        }
         self.refresh_devices(false);
+        if self.state == State::Idle && std::mem::take(&mut self.reload_after_session) {
+            self.reload_models();
+        }
+    }
+
+    fn on_processing_result(&mut self, ev: Event) {
+        if self.state != State::Processing {
+            return;
+        }
+        self.state = State::Idle;
+        self.idle_since = Instant::now();
+        if let Event::ProcessingFinished { text } = ev {
+            self.processed = Some(text.clone());
+            self.bus.publish(Event::PipelineFinished { text });
+        }
         if std::mem::take(&mut self.reload_after_session) {
             self.reload_models();
         }
@@ -361,7 +457,14 @@ impl Controller {
 
         let stt = engines.stt;
         let spawned = stages::spawn_postprocess(engines.chain, post_rx, out_tx).and_then(|_| {
-            stages::spawn_recognizer(Box::new(move || Ok(stt)), |_, _| {}, rec_rx, post_tx.clone(), self.bus.clone())
+            stages::spawn_recognizer(
+                Box::new(move || Ok(stt)),
+                |_, _| {},
+                rec_rx,
+                post_tx.clone(),
+                self.bus.clone(),
+                self.discard.clone(),
+            )
         });
         if let Err(e) = spawned {
             self.models = Models::Failed;
@@ -422,7 +525,7 @@ impl Controller {
             let _ = inbox.send(Inbox::SttWoke { result, secs });
         };
         let (rec_tx, rec_rx) = mpsc::channel();
-        match stages::spawn_recognizer(load, report, rec_rx, post, self.bus.clone()) {
+        match stages::spawn_recognizer(load, report, rec_rx, post, self.bus.clone(), self.discard.clone()) {
             Ok(_) => {
                 self.recognizer = Some(rec_tx);
                 self.models = Models::Waking;
