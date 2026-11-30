@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-30
+
 ### Added
 - GitHub Actions builds for Windows x64, Linux x64 and macOS arm64 on every push; a `vX.Y.Z`
   tag publishes a GitHub Release with the three archives. On Linux and macOS there are no global
