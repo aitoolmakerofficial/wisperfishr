@@ -25,6 +25,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 - `LICENSE`: free use and distribution, no sale, attribution welcome; Russian `README.ru.md`.
 
 ### Changed
+- The status bar and Settings → About show only the release version (`v1.7.0`); the build
+  suffix with the commit stays in the log.
 - Auto-copy fires once when the pipeline finishes (after Stop, or after LLM processing when it
   is on) instead of on Stop.
 - A new recording cannot start while LLM processing runs.

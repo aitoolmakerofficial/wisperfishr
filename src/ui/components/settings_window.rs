@@ -976,7 +976,7 @@ fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
 fn about(ui: &mut egui::Ui, theme: &UiTheme, ss: &SettingsStrings) {
     let (p, t, sp) = (&theme.palette, &theme.typography, &theme.spacing);
     ui.label(RichText::new(info::PRODUCT_NAME).size(t.heading).color(p.text).strong());
-    ui.label(RichText::new(format!("{} {}", ss.about_version, version::VERSION)).size(t.caption).color(p.muted));
+    ui.label(RichText::new(format!("{} {}", ss.about_version, version::RELEASE)).size(t.caption).color(p.muted));
     ui.add_space(sp.xs);
     ui.label(RichText::new(ss.about_description).size(t.body).color(p.text));
     ui.add_space(sp.md);

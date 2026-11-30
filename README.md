@@ -131,8 +131,9 @@ cargo test -- --ignored e2e --nocapture
 ### Versioning and releases
 
 [Semantic Versioning](https://semver.org/); the single source is `version` in `Cargo.toml`.
-`build.rs` embeds the build version shown in the window title, status bar and log
-(`1.7.0`, `1.7.0+3.g1a2b3c4` after a release, `.dirty` suffix for uncommitted changes).
+The window title, status bar and Settings → About show the release version (`1.7.0`); the log
+also records the build from `build.rs` (`1.7.0+3.g1a2b3c4` after a release, `.dirty` suffix for
+uncommitted changes).
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Release (clean tree, `SHERPA_ONNX_LIB_DIR` set): `.\scripts\release.ps1 -Bump patch|minor|major`.

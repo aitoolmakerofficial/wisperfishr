@@ -47,7 +47,7 @@ pub fn show(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, s: &Strings, out
             )
             .on_hover_text(s.metrics_hint);
             let (p, t) = (&theme.palette, &theme.typography);
-            ui.label(RichText::new(format!("v{}", crate::core::version::VERSION)).size(t.caption).color(p.faint));
+            ui.label(RichText::new(format!("v{}", crate::core::version::RELEASE)).size(t.caption).color(p.faint));
         });
     });
 }
