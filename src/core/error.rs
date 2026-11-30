@@ -77,6 +77,7 @@ pub enum CoreError {
     HotkeyInvalid { binding: String, reason: String },
 
     #[error("hotkey {0} is already used by another program or is not allowed")]
+    #[cfg_attr(not(windows), allow(dead_code))]
     HotkeyTaken(String),
 
     #[cfg_attr(windows, allow(dead_code))]

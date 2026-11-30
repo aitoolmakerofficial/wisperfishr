@@ -41,8 +41,8 @@ Repository: <https://github.com/aitoolmakerofficial/wisperfishr>
 
 1. Download the archive for your system from the
    [releases page](https://github.com/aitoolmakerofficial/wisperfishr/releases)
-   (`win-x64.zip`, `linux-x64.tar.gz` or `macos-arm64.tar.gz`), unpack it into its own folder,
-   or build it yourself (see below).
+   (`win-x64.zip`, `linux-x64.tar.gz` or `macos-arm64.tar.gz`), unpack it into its own folder
+   and start `whisperfish_vX.Y.Z`, or build it yourself (see below).
 2. Start it. On the first launch the onboarding asks for the interface language and the models
    folder, offers to download the recognition model and checks your microphone. It then writes
    `config.toml` next to the executable.
@@ -71,7 +71,7 @@ is copied. The cancel hotkey aborts processing.
 The Linux and macOS builds are new and less tested than Windows. Not available there yet:
 the global hotkeys (use the buttons and the widget), detection of the system language and of free
 disk space. The macOS build is not signed: after unpacking run
-`xattr -dr com.apple.quarantine <folder>`, start `rustyfish` from Terminal and allow microphone
+`xattr -dr com.apple.quarantine <folder>`, start `whisperfish_vX.Y.Z` from Terminal and allow microphone
 access when asked.
 
 ## Build from source
