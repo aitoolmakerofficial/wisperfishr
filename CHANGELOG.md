@@ -6,6 +6,9 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Changed
+- GitHub Actions builds run only for `vX.Y.Z` tags (and by hand), not on every push.
+
 ## [2.0.0] - 2026-11-30
 
 ### Added

@@ -77,9 +77,10 @@ OpenAI-совместимый сервер (LM Studio по умолчанию с
 
 ## Сборка из исходников
 
-Каждый push собирает Windows, Linux и macOS в GitHub Actions (`.github/workflows/build.yml`);
-архивы прикладываются к запуску. Тег `vX.Y.Z` также создаёт GitHub Release со всеми тремя
-архивами.
+GitHub Actions (`.github/workflows/build.yml`) собирает Windows, Linux и macOS только при
+отправке тега `vX.Y.Z` и публикует GitHub Release с тремя архивами. Коммиты в `master` ничего
+не собирают. Чтобы собрать ветку без релиза, запустите workflow вручную (Actions → Build →
+Run workflow); архивы прикладываются к этому запуску.
 
 Локально: Rust 1.85+. На Windows — набор инструментов MSVC (Windows SDK — для ресурсов иконки);
 на Linux — `pkg-config` и dev-пакеты ALSA, xkbcommon и xcb (см. workflow).
