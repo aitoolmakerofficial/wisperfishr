@@ -362,6 +362,18 @@ pub struct SettingsStrings {
     pub minutes_short: &'static str,
     pub auto: &'static str,
 
+    pub about: &'static str,
+    pub about_desc: &'static str,
+    pub about_version: &'static str,
+    pub about_description: &'static str,
+    pub about_author: &'static str,
+    pub about_repo: &'static str,
+    pub about_license: &'static str,
+    /// Free use and distribution, no sale, attribution welcome.
+    pub about_license_lines: [&'static str; 3],
+    pub about_license_full: &'static str,
+    pub about_third_party: &'static str,
+
     pub widget: &'static str,
     pub widget_desc: &'static str,
     pub widget_enabled: &'static str,

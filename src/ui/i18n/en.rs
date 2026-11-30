@@ -196,6 +196,21 @@ pub static STRINGS: Strings = Strings {
         minutes_short: "min",
         auto: "Auto",
 
+        about: "About",
+        about_desc: "Author, license and the original repository.",
+        about_version: "Version",
+        about_description: "Offline speech-to-text on the CPU. Your audio never leaves the computer.",
+        about_author: "Author",
+        about_repo: "Original repository of the author",
+        about_license: "License",
+        about_license_lines: [
+            "Free to use and to distribute, only free of charge.",
+            "Selling the program or charging for copies is prohibited.",
+            "Crediting the author with a link to the repository is welcome.",
+        ],
+        about_license_full: "Full license text",
+        about_third_party: "Speech models and libraries keep their own licenses: see the model cards in Models.",
+
         widget: "Widget",
         widget_desc: "A small floating window with recording controls and an audio level meter. Toggle it using the button next to the language selector.",
         widget_enabled: "Show the widget",
