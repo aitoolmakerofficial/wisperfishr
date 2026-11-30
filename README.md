@@ -76,9 +76,10 @@ access when asked.
 
 ## Build from source
 
-Every push builds Windows, Linux and macOS on GitHub Actions
-(`.github/workflows/build.yml`); the archives are attached to the run. A `vX.Y.Z` tag also
-creates a GitHub Release with all three archives.
+GitHub Actions (`.github/workflows/build.yml`) builds Windows, Linux and macOS only when a
+`vX.Y.Z` tag is pushed, and publishes a GitHub Release with the three archives. Commits to
+`master` build nothing. To build a branch without a release, start the workflow by hand
+(Actions → Build → Run workflow); the archives are attached to that run.
 
 Locally: Rust 1.85+. On Windows the MSVC toolchain (Windows SDK for the icon resources); on Linux
 `pkg-config` and the ALSA, xkbcommon and xcb development packages (see the workflow).
