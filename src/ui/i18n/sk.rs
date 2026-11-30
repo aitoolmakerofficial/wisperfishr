@@ -196,6 +196,21 @@ pub static STRINGS: Strings = Strings {
         minutes_short: "min",
         auto: "Auto",
 
+        about: "O aplikácii",
+        about_desc: "Autor, licencia a pôvodný repozitár.",
+        about_version: "Verzia",
+        about_description: "Offline prevod reči na text na procesore. Zvuk nikdy neopustí počítač.",
+        about_author: "Autor",
+        about_repo: "Pôvodný repozitár autora",
+        about_license: "Licencia",
+        about_license_lines: [
+            "Používanie a šírenie je voľné, ale iba bezplatne.",
+            "Predaj programu a spoplatnenie kópií sú zakázané.",
+            "Uvedenie autora s odkazom na repozitár je vítané.",
+        ],
+        about_license_full: "Úplné znenie licencie",
+        about_third_party: "Rečové modely a knižnice majú vlastné licencie: pozrite si karty modelov v sekcii Modely.",
+
         widget: "Miniokno",
         widget_desc: "Malé plávajúce okno s tlačidlom nahrávania a ukazovateľom úrovne zvuku. Zobrazíte alebo skryjete ho tlačidlom vedľa výberu jazyka.",
         widget_enabled: "Zobrazovať miniokno",

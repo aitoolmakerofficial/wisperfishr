@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, RichText};
 
+use crate::core::about as info;
 use crate::core::catalog;
+use crate::core::version;
 use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
@@ -38,6 +40,7 @@ pub fn section_text(section: SettingsSection, ss: &SettingsStrings) -> (Icon, &'
         SettingsSection::Hotkeys => (Icon::Keyboard, ss.hotkeys, ss.hotkeys_desc),
         SettingsSection::Widget => (Icon::Widget, ss.widget, ss.widget_desc),
         SettingsSection::Advanced => (Icon::Gear, ss.advanced, ss.advanced_desc),
+        SettingsSection::About => (Icon::Info, ss.about, ss.about_desc),
     }
 }
 
@@ -224,6 +227,7 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                         SettingsSection::Hotkeys => hotkeys(ui, vm, theme, s, out),
                         SettingsSection::Widget => widget(ui, vm, theme, ss, out),
                         SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
+                        SettingsSection::About => about(ui, theme, ss),
                     }
                 });
         });
@@ -967,6 +971,28 @@ fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
             out.extend(vm.change_settings(|s| s.stt.num_threads = threads));
         }
     });
+}
+
+fn about(ui: &mut egui::Ui, theme: &UiTheme, ss: &SettingsStrings) {
+    let (p, t, sp) = (&theme.palette, &theme.typography, &theme.spacing);
+    ui.label(RichText::new(info::PRODUCT_NAME).size(t.heading).color(p.text).strong());
+    ui.label(RichText::new(format!("{} {}", ss.about_version, version::VERSION)).size(t.caption).color(p.muted));
+    ui.add_space(sp.xs);
+    ui.label(RichText::new(ss.about_description).size(t.body).color(p.text));
+    ui.add_space(sp.md);
+    ui.label(RichText::new(ss.about_author).size(t.body).color(p.text).strong());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(info::AUTHOR).size(t.body).color(p.text));
+        ui.hyperlink_to(info::REPO_URL, info::REPO_URL).on_hover_text(ss.about_repo);
+    });
+    ui.add_space(sp.md);
+    ui.label(RichText::new(ss.about_license).size(t.body).color(p.text).strong());
+    for line in ss.about_license_lines {
+        ui.label(RichText::new(format!("\u{2022} {line}")).size(t.body).color(p.text));
+    }
+    ui.hyperlink_to(ss.about_license_full, info::LICENSE_URL).on_hover_text(info::LICENSE_URL);
+    ui.add_space(sp.md);
+    ui.label(RichText::new(ss.about_third_party).size(t.caption).color(p.muted));
 }
 
 #[cfg(test)]

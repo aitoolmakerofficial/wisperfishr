@@ -2,85 +2,107 @@
 
 <p align="center"><img src="assets/brand/whisperfish-r-readme.png" alt="WhisperFish R" width="256"></p>
 
-WhisperFish R is a CPU-only offline speech-to-text desktop app. Parakeet TDT 0.6B v3 or Qwen3-ASR 0.6B (int8) via sherpa-onnx,
-Silero VAD for segmenting unlimited-length speech, egui UI.
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
-Architecture rules: `features/architecture-refactoring/README.md` in the spec repository
-(the "constitution"). Short version below.
+WhisperFish R is an offline speech-to-text desktop app for Windows. It runs on the CPU, with no
+GPU and no cloud: your audio never leaves the computer. You dictate, it writes, and the text is
+copied to the clipboard.
 
-## Architecture
+Author: [aitoolmakerofficial](https://github.com/aitoolmakerofficial) ·
+Repository: <https://github.com/aitoolmakerofficial/wisperfishr>
 
-```text
-src/
-├── main.rs        composition root: creates providers, wires bus, listeners, controller, UI
-├── core/          interfaces.rs (ALL interfaces), events.rs, bus.rs, types.rs, error.rs,
-│                  catalog.rs (built-in models, models folder layout)
-├── pipelines/
-│   └── dictation/ DictationController (single entry for commands), session, stage threads
-├── features/      providers only: capture/cpal, preprocess/sherpa_resampler, vad/silero,
-│                  stt/parakeet, stt/qwen3, clipboard, sound_cues, logging, hotkey, metrics, models, settings
-└── ui/            view_model.rs (state from events) + components/
-```
+## Features
 
-- Window, hotkey (and later a widget) send `Command`s to `DictationController`.
-- Pipeline: microphone → mono + 16 kHz → Silero VAD (cuts at pauses) → STT model of the current language → post-processing
-  chain → `Event::PhraseReady`. Each heavy stage runs on its own thread.
-- Reactions are bus listeners: auto-copy (once, after Stop), sound cues, file log, settings saver,
-  hotkey binder, model downloader.
-- Switching a provider is one line in `config.toml` (`provider = "..."`).
+- **Offline recognition.** NVIDIA Parakeet TDT 0.6B v3 (INT8) or Qwen3-ASR 0.6B through
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with
+  [Silero VAD](https://github.com/snakers4/silero-vad) cutting the speech at pauses, so a
+  recording can be as long as you like.
+- **Speech languages:** Russian, English, German, Greek, Spanish, Hungarian, Slovak. Each
+  language can use its own model.
+- **Interface languages:** Russian, English, German, Greek, Slovak.
+- **Global hotkeys:** start/stop recording (`Ctrl+Alt+Space` by default) and cancel
+  (`Ctrl+Shift+X`), even while the window is minimized.
+- **Auto-copy** of the whole transcript after Stop, with an optional sound cue.
+- **Floating widget:** a small always-on-top window with recording controls and a level meter.
+- **First-launch onboarding:** interface language, models, a short how-to and a microphone check.
+- **Verified model install:** models are downloaded only after you confirm, only from the
+  official sherpa-onnx release, and accepted only if their SHA-256 matches.
+- **LLM processing (optional, off by default):** after Stop, the whole transcript can be
+  rewritten by a local OpenAI-compatible server (LM Studio, Ollama, llama-server).
+- **Privacy:** the log never contains audio or transcript text.
 
-## Brand assets
+## Requirements
 
-`assets/brand/`: `whisperfish-r.ico` (executable icon, linked by `build.rs` with `rc.exe` from the
-Windows SDK together with the WhisperFish R version information), `whisperfish-r-256.png` (window
-icon), `whisperfish-r-mark.svg` (the in-app mark, recolored from the theme accent at runtime) and
-`whisperfish-r-readme.png`. File, crate and executable names stay `rustyfish`.
+- Windows 10/11 x64.
+- A modern CPU and about 1 GB of free RAM for the Parakeet model.
+- About 700 MB of disk space for the models.
 
-## Build (no network during build)
+## Getting started
 
-`sherpa-onnx-sys` normally downloads prebuilt native libraries in its build script.
-Point the build at a local copy instead:
+1. Download `WhisperFish-R-X.Y.Z-win-x64.exe` from the releases page, or build it yourself
+   (see below).
+2. Start it. On the first launch the onboarding asks for the interface language and the models
+   folder, offers to download the recognition model and checks your microphone. It then writes
+   `config.toml` next to the executable.
+3. Press **Start recording** or the hotkey, speak, press **Stop recording**. The text is already in the clipboard.
+
+All settings are in the **Settings** window; `config.example.toml` documents every option of
+`config.toml`. Colors can be overridden with `theme.toml` (see `theme.example.toml`).
+
+### Models
+
+All models live in one models folder at fixed places (`src/core/catalog.rs`).
+**Settings → Models** assigns a model to each speech language and shows the catalog; a model
+card lists its sources, licenses and expected SHA-256 and has a **Verify** button.
+Qwen3-ASR is not downloaded by the app yet: unpack its sherpa-onnx package into
+`<models folder>/stt/qwen3-asr/qwen3-asr-0.6b/sherpa-onnx-int8`.
+
+### LLM processing
+
+**Settings → Post-processing → LLM processing.** Start any OpenAI-compatible server on your
+computer (LM Studio uses `http://127.0.0.1:1234` by default) and turn the switch on. After Stop
+the transcript is rewritten by the built-in "For a human" profile, and only the processed text
+is copied. The cancel hotkey aborts processing.
+
+## Build from source
+
+Rust 1.85+ and the MSVC toolchain (Windows SDK for the icon resources).
+
+`sherpa-onnx-sys` normally downloads prebuilt native libraries in its build script. To build
+without network access, point it at a local copy of the static `/MT` libraries:
 
 ```powershell
 $env:SHERPA_ONNX_LIB_DIR = "<dir with the sherpa-onnx .lib files>"
 cargo build --release
-```
-
-Without `SHERPA_ONNX_LIB_DIR` (or `SHERPA_ONNX_ARCHIVE_DIR`) the build will try to download.
-
-## Run
-
-```powershell
-copy config.example.toml config.toml   # set [features.models] root
 .\target\release\rustyfish.exe          # or: rustyfish.exe --config <path>
 ```
 
-All models live in one models folder (`[features.models] root`) at fixed places
-(`src/core/catalog.rs`). Settings → Models assigns a model to ru, en, de and el and shows the
-catalog; **Install** lists the missing files with URLs and downloads them only after you press
-**Download**. Qwen3-ASR is not downloaded by the app yet: unpack its sherpa-onnx package into
-`stt/qwen3-asr/qwen3-asr-0.6b/sherpa-onnx-int8`. No other network access.
+Without `SHERPA_ONNX_LIB_DIR` (or `SHERPA_ONNX_ARCHIVE_DIR`) the build tries to download them.
+File, crate and executable names stay `rustyfish`.
 
-## Versioning
+### Architecture
 
-[Semantic Versioning](https://semver.org/). The single source is `version` in `Cargo.toml`;
-`build.rs` embeds the build version shown in the window title, status bar and log:
+```text
+src/
+├── main.rs        composition root: creates providers, wires bus, listeners, controllers, UI
+├── core/          interfaces, events, bus, types, errors, model catalog, version, about
+├── pipelines/     dictation and onboarding controllers (single entry for commands), stage threads
+├── features/      providers only: capture, preprocess, vad, stt, clipboard, sound cues, logging,
+│                  hotkey, metrics, models, settings, transcript processing
+└── ui/            view model (state from events), components, widgets, theme, i18n
+```
 
-| Build | Version |
-|---|---|
-| release commit (tag `vX.Y.Z`), clean tree | `0.2.0` |
-| 3 commits after the release | `0.2.0+3.g1a2b3c4` |
-| uncommitted changes | `.dirty` suffix, e.g. `0.2.0+3.g1a2b3c4.dirty` |
+- The window, hotkeys and the widget send `Command`s to `DictationController`.
+- Pipeline: microphone → mono 16 kHz → Silero VAD (cuts at pauses) → STT model of the current
+  language → `Event::PhraseReady` → optional LLM processing of the whole transcript. Each heavy
+  stage runs on its own thread.
+- Reactions are bus listeners: auto-copy, sound cues, file log, settings saver, hotkey binder,
+  model downloader.
 
-Release (clean tree, `SHERPA_ONNX_LIB_DIR` set): `.\scripts\release.ps1 -Bump patch|minor|major`.
-It bumps `Cargo.toml`, turns "Unreleased" in `CHANGELOG.md` into the version, builds and tests,
-commits `release: vX.Y.Z`, tags `vX.Y.Z`, rebuilds and copies `WhisperFish-R-X.Y.Z-win-x64.exe`
-to `-OutDir` (default `target\dist`).
+### Tests
 
-## Tests
-
-`cargo test` covers code only: bus, pipeline on fake providers, view model, config v1→v2
-migration, clipboard rules, log privacy. Recognition quality is not tested.
+`cargo test` covers code only: bus, pipeline on fake providers, view model, config migration,
+clipboard rules, log privacy, settings layout. Recognition quality is not tested.
 
 End-to-end with real models (ignored by default):
 
@@ -90,3 +112,24 @@ $env:RUSTYFISH_E2E_MODEL = "qwen3"      # optional; default parakeet
 $env:RUSTYFISH_E2E_WAV = "<models folder>\stt\parakeet\parakeet-tdt-0.6b-v3\sherpa-onnx-int8\test_wavs\en.wav"
 cargo test -- --ignored e2e --nocapture
 ```
+
+### Versioning and releases
+
+[Semantic Versioning](https://semver.org/); the single source is `version` in `Cargo.toml`.
+`build.rs` embeds the build version shown in the window title, status bar and log
+(`1.7.0`, `1.7.0+3.g1a2b3c4` after a release, `.dirty` suffix for uncommitted changes).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+Release (clean tree, `SHERPA_ONNX_LIB_DIR` set): `.\scripts\release.ps1 -Bump patch|minor|major`.
+
+## License
+
+WhisperFish R is **free**: you may use it and distribute it, modified or not, but only free of
+charge. **Selling it is prohibited**, including charging for copies, downloads or installation,
+or bundling it into a paid product or service. Crediting the author with a link to this
+repository is welcome. See [LICENSE](LICENSE).
+
+Speech models and libraries keep their own licenses: Parakeet TDT 0.6B v3 — CC BY 4.0
+(NVIDIA), sherpa-onnx — Apache 2.0, ONNX Runtime — MIT, Silero VAD — MIT.
+
+© 2026 [aitoolmakerofficial](https://github.com/aitoolmakerofficial)

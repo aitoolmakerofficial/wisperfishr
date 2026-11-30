@@ -83,10 +83,11 @@ pub enum SettingsSection {
     Hotkeys,
     Widget,
     Advanced,
+    About,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 8] = [
+    pub const ALL: [SettingsSection; 9] = [
         Self::General,
         Self::Language,
         Self::Audio,
@@ -95,6 +96,7 @@ impl SettingsSection {
         Self::Hotkeys,
         Self::Widget,
         Self::Advanced,
+        Self::About,
     ];
 }
 

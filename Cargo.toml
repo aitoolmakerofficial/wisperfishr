@@ -3,8 +3,8 @@ name = "rustyfish"
 version = "1.7.0"
 edition = "2021"
 rust-version = "1.85"
-description = "CPU-only offline speech-to-text desktop app (Parakeet TDT via sherpa-onnx)"
-license = "MIT OR Apache-2.0"
+description = "WhisperFish R: CPU-only offline speech-to-text desktop app"
+license-file = "LICENSE"
 publish = false
 
 [dependencies]

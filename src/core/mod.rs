@@ -3,6 +3,7 @@
 //! Depends only on `std` and `thiserror`. Everything else in the app depends on this.
 //! Always reference it as `crate::core::...` (a bare `core::` means the std `core` crate).
 
+pub mod about;
 pub mod bus;
 pub mod catalog;
 pub mod error;

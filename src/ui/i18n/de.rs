@@ -196,6 +196,21 @@ pub static STRINGS: Strings = Strings {
         minutes_short: "min",
         auto: "Auto",
 
+        about: "Über",
+        about_desc: "Autor, Lizenz und das Original-Repository.",
+        about_version: "Version",
+        about_description: "Offline-Spracherkennung auf der CPU. Ihre Audiodaten verlassen den Computer nie.",
+        about_author: "Autor",
+        about_repo: "Original-Repository des Autors",
+        about_license: "Lizenz",
+        about_license_lines: [
+            "Nutzung und Weitergabe sind frei, aber nur kostenlos.",
+            "Der Verkauf des Programms oder Gebühren für Kopien sind verboten.",
+            "Eine Nennung des Autors mit Link zum Repository ist willkommen.",
+        ],
+        about_license_full: "Vollständiger Lizenztext",
+        about_third_party: "Sprachmodelle und Bibliotheken haben eigene Lizenzen: siehe die Modellkarten unter „Modelle“.",
+
         widget: "Widget",
         widget_desc: "Ein kleines schwebendes Fenster mit Aufnahmetaste und Pegelanzeige. Es lässt sich über die Schaltfläche neben der Sprachauswahl ein- und ausblenden.",
         widget_enabled: "Widget anzeigen",

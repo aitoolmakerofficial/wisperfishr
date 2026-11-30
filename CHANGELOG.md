@@ -18,12 +18,15 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
   phrase or aborts LLM processing and closes the connection, so the server stops generating.
   Nothing is copied automatically after cancel or a processing error.
 - `[features.llm]` section and `features.hotkey.cancel_binding` in `config.toml`.
+- Settings → About: version, author, a link to the original repository and the license terms.
+- `LICENSE`: free use and distribution, no sale, attribution welcome; Russian `README.ru.md`.
 
 ### Changed
 - Auto-copy fires once when the pipeline finishes (after Stop, or after LLM processing when it
   is on) instead of on Stop.
 - A new recording cannot start while LLM processing runs.
 - The section list of the settings window scrolls in a short window.
+- License changed from MIT OR Apache-2.0 to the WhisperFish R license (free distribution, no sale).
 
 ## [1.7.0] - 2026-11-25
 
