@@ -9,6 +9,8 @@ pub static STRINGS: Strings = Strings {
 
     record_start: "Start recording",
     record_stop: "Stop recording",
+    llm_enable: "Enable LLM post-processing",
+    llm_disable: "Disable LLM post-processing",
     speech_language: "Speech language (for reference; detected automatically)",
     microphone: "Microphone",
     widget_show: "Show widget",

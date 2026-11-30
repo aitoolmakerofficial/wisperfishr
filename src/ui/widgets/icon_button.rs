@@ -13,15 +13,21 @@ pub struct IconButton {
     label: String,
     kind: Kind,
     enabled: bool,
+    size: Size,
 }
 
 impl IconButton {
     pub fn new(icon: Icon, label: impl Into<String>) -> Self {
-        Self { icon, label: label.into(), kind: Kind::Ghost, enabled: true }
+        Self { icon, label: label.into(), kind: Kind::Ghost, enabled: true, size: Size::Small }
     }
 
     pub fn kind(mut self, kind: Kind) -> Self {
         self.kind = kind;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
         self
     }
 
@@ -32,7 +38,7 @@ impl IconButton {
 
     pub fn show(self, ui: &mut egui::Ui, theme: &UiTheme) -> Response {
         let g = &theme.geometry;
-        let side = button::height(Size::Small, g);
+        let side = button::height(self.size, g);
         let sense = if self.enabled { Sense::click() } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), sense);
         let (enabled, label) = (self.enabled, self.label.clone());

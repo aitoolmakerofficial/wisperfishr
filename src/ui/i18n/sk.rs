@@ -9,6 +9,8 @@ pub static STRINGS: Strings = Strings {
 
     record_start: "Spustiť nahrávanie",
     record_stop: "Zastaviť nahrávanie",
+    llm_enable: "Zapn?? ?pravu pomocou LLM",
+    llm_disable: "Vypn?? ?pravu pomocou LLM",
     speech_language: "Jazyk reči (len na informáciu; model ho rozpozná automaticky)",
     microphone: "Mikrofón",
     widget_show: "Zobraziť miniokno",

@@ -104,6 +104,8 @@ pub struct Strings {
     // Action bar
     pub record_start: &'static str,
     pub record_stop: &'static str,
+    pub llm_enable: &'static str,
+    pub llm_disable: &'static str,
     pub speech_language: &'static str,
     pub widget_show: &'static str,
     pub widget_hide: &'static str,

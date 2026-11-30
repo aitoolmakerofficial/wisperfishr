@@ -10,33 +10,50 @@ use crate::ui::components::transcript::status_line;
 use crate::ui::i18n::{quick_languages, Strings};
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::ViewModel;
-use crate::ui::widgets::button::{Button, Kind, Size};
+use crate::ui::widgets::button::{Kind, Size};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::Icon;
 use crate::ui::widgets::{level_meter, select};
 
 pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, out: &mut Vec<Command>) {
     ui.horizontal(|ui| {
-        let start = Button::new(Kind::Primary, s.record_start).icon(Icon::Mic).size(Size::Primary);
-        let stop = Button::new(Kind::Danger, s.record_stop).icon(Icon::Stop).size(Size::Primary);
-        let width = start.measure(ui, theme).max(stop.measure(ui, theme));
         let (_, status) = status_line(&vm.status(), s);
         let mic = settings_window::device_label(&vm.active_device, &s.settings_window);
-        let hint = format!("{status}\n{}: {mic}", s.microphone);
-        if vm.recording() {
-            if stop.min_width(width).show(ui, theme).on_hover_text(hint).clicked() {
-                out.push(Command::Stop);
-            }
-        } else if start.min_width(width).enabled(vm.can_record()).show(ui, theme).on_hover_text(hint).clicked() {
-            out.push(Command::Start);
+        let (icon, label, kind) = if vm.recording() {
+            (Icon::Stop, s.record_stop, Kind::Danger)
+        } else {
+            (Icon::Mic, s.record_start, Kind::Primary)
+        };
+        let hint = format!("{label}\n{status}\n{}: {mic}", s.microphone);
+        if IconButton::new(icon, hint)
+            .kind(kind)
+            .size(Size::Primary)
+            .enabled(vm.recording() || vm.can_record())
+            .show(ui, theme)
+            .clicked()
+        {
+            out.push(if vm.recording() { Command::Stop } else { Command::Start });
         }
 
         let elapsed = vm.elapsed_secs(Instant::now());
         // The meter gives up width first when the window is narrow.
         let g = &theme.geometry;
-        let spare = ui.available_width() - g.select_compact_width - ui.spacing().item_spacing.x * 2.0;
+        let spare = ui.available_width() - g.select_compact_width - g.control_small - g.control_primary - ui.spacing().item_spacing.x * 4.0;
         let width = spare.min(g.meter_width).max(g.meter_min_width);
         level_meter::show(ui, theme, &vm.levels, elapsed, vm.recording(), width);
+
+        let llm_enabled = vm.settings.as_ref().is_some_and(|settings| settings.llm.enabled);
+        let label = if llm_enabled { s.llm_disable } else { s.llm_enable };
+        let kind = if llm_enabled { Kind::Primary } else { Kind::Secondary };
+        if IconButton::new(Icon::Sparkle, label)
+            .kind(kind)
+            .size(Size::Primary)
+            .enabled(vm.settings.is_some())
+            .show(ui, theme)
+            .clicked()
+        {
+            out.extend(vm.change_settings(|settings| settings.llm.enabled = !llm_enabled));
+        }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let Some(settings) = &vm.settings else {
