@@ -7,6 +7,9 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 ## [Unreleased]
 
 ### Added
+- GitHub Actions builds for Windows x64, Linux x64 and macOS arm64 on every push; a `vX.Y.Z`
+  tag publishes a GitHub Release with the three archives. On Linux and macOS there are no global
+  hotkeys yet.
 - LLM processing of the whole transcript: with Settings → Post-processing → LLM processing on,
   the transcript is rewritten after Stop by the built-in profile
   "For a human" through an OpenAI-compatible server such as LM Studio. The answer is streamed,
@@ -22,6 +25,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 - `LICENSE`: free use and distribution, no sale, attribution welcome; Russian `README.ru.md`.
 
 ### Changed
+- The status bar and Settings → About show only the release version (`v1.7.0`); the build
+  suffix with the commit stays in the log.
 - Auto-copy fires once when the pipeline finishes (after Stop, or after LLM processing when it
   is on) instead of on Stop.
 - A new recording cannot start while LLM processing runs.

@@ -33,14 +33,16 @@ Repository: <https://github.com/aitoolmakerofficial/wisperfishr>
 
 ## Requirements
 
-- Windows 10/11 x64.
+- Windows 10/11 x64 (main platform), Linux x64 or macOS on Apple Silicon.
 - A modern CPU and about 1 GB of free RAM for the Parakeet model.
 - About 700 MB of disk space for the models.
 
 ## Getting started
 
-1. Download `WhisperFish-R-X.Y.Z-win-x64.exe` from the releases page, or build it yourself
-   (see below).
+1. Download the archive for your system from the
+   [releases page](https://github.com/aitoolmakerofficial/wisperfishr/releases)
+   (`win-x64.zip`, `linux-x64.tar.gz` or `macos-arm64.tar.gz`), unpack it into its own folder
+   and start `whisperfish_vX.Y.Z`, or build it yourself (see below).
 2. Start it. On the first launch the onboarding asks for the interface language and the models
    folder, offers to download the recognition model and checks your microphone. It then writes
    `config.toml` next to the executable.
@@ -64,9 +66,22 @@ computer (LM Studio uses `http://127.0.0.1:1234` by default) and turn the switch
 the transcript is rewritten by the built-in "For a human" profile, and only the processed text
 is copied. The cancel hotkey aborts processing.
 
+### Linux and macOS
+
+The Linux and macOS builds are new and less tested than Windows. Not available there yet:
+the global hotkeys (use the buttons and the widget), detection of the system language and of free
+disk space. The macOS build is not signed: after unpacking run
+`xattr -dr com.apple.quarantine <folder>`, start `whisperfish_vX.Y.Z` from Terminal and allow microphone
+access when asked.
+
 ## Build from source
 
-Rust 1.85+ and the MSVC toolchain (Windows SDK for the icon resources).
+Every push builds Windows, Linux and macOS on GitHub Actions
+(`.github/workflows/build.yml`); the archives are attached to the run. A `vX.Y.Z` tag also
+creates a GitHub Release with all three archives.
+
+Locally: Rust 1.85+. On Windows the MSVC toolchain (Windows SDK for the icon resources); on Linux
+`pkg-config` and the ALSA, xkbcommon and xcb development packages (see the workflow).
 
 `sherpa-onnx-sys` normally downloads prebuilt native libraries in its build script. To build
 without network access, point it at a local copy of the static `/MT` libraries:
@@ -116,8 +131,9 @@ cargo test -- --ignored e2e --nocapture
 ### Versioning and releases
 
 [Semantic Versioning](https://semver.org/); the single source is `version` in `Cargo.toml`.
-`build.rs` embeds the build version shown in the window title, status bar and log
-(`1.7.0`, `1.7.0+3.g1a2b3c4` after a release, `.dirty` suffix for uncommitted changes).
+The window title, status bar and Settings → About show the release version (`1.7.0`); the log
+also records the build from `build.rs` (`1.7.0+3.g1a2b3c4` after a release, `.dirty` suffix for
+uncommitted changes).
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Release (clean tree, `SHERPA_ONNX_LIB_DIR` set): `.\scripts\release.ps1 -Bump patch|minor|major`.
