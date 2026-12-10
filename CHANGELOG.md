@@ -6,6 +6,8 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-10
+
 ### Added
 - Release notes ("Updates"): after an update the notes of every newer release with notes open once
   over the transcript, newest first, with a "Got it" button; an exclamation badge on the app mark
