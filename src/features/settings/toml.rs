@@ -125,6 +125,8 @@ struct FileV2 {
     version: u32,
     #[serde(skip_serializing_if = "String::is_empty")]
     created_with: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    last_seen_version: String,
     expected_language: String,
     /// Read under its first name too (written for a few hours on 2026-11-22).
     #[serde(alias = "favorite_languages")]
@@ -280,6 +282,7 @@ impl From<&Settings> for FileV2 {
         Self {
             version: VERSION,
             created_with: s.created_with.clone(),
+            last_seen_version: s.last_seen_version.clone(),
             expected_language: s.expected_language.clone(),
             selected_languages: s.selected_languages.clone(),
             ui: UiV2 {
@@ -356,6 +359,7 @@ impl From<FileV2> for Settings {
         let x = f.features;
         Settings {
             created_with: f.created_with,
+            last_seen_version: f.last_seen_version,
             expected_language: f.expected_language,
             selected_languages: f.selected_languages,
             ui: UiSettings {
@@ -574,6 +578,16 @@ min_silence_duration = 1.0
         let text = to_toml(&Settings::default()).unwrap().replace("color_scheme = \"amber\"", "color_scheme = \"nope\"");
         assert!(text.contains("\"nope\""));
         assert_eq!(parse(&text).unwrap().0.ui.color_scheme, ColorScheme::Amber);
+    }
+
+    #[test]
+    fn last_seen_version_is_kept_and_omitted_when_empty() {
+        assert!(!to_toml(&Settings::default()).unwrap().contains("last_seen_version"));
+        let mut s = Settings::default();
+        s.last_seen_version = "2.1.0".into();
+        let text = to_toml(&s).unwrap();
+        assert!(text.contains("last_seen_version = \"2.1.0\""));
+        assert_eq!(from_toml(&text).unwrap().last_seen_version, "2.1.0");
     }
 
     #[test]

@@ -16,7 +16,7 @@ use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGE
 use crate::core::types::{ActiveDevice, ColorScheme, DeviceSource, FileCheck, ParagraphMode, ParagraphSettings};
 use crate::core::llm_profiles as profiles;
 use crate::ui::theme::{palette, style, UiTheme};
-use crate::ui::components::download_indicator;
+use crate::ui::components::{download_indicator, whats_new};
 use crate::ui::view_model::{CatalogFilter, DownloadState, ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::button::{Button, Kind, Size};
 use crate::ui::widgets::status_badge::{self, Tone};
@@ -87,6 +87,18 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     if modal.inner || modal.should_close() {
         vm.settings_window = None;
         vm.model_card = None;
+        vm.release_notes.history = false;
+        return;
+    }
+
+    if vm.release_notes.history {
+        let history_size = size - egui::vec2(sp.xxl, sp.xxl);
+        let surface = egui::Modal::new(egui::Id::unique("release_notes_history"))
+            .frame(frame::card(theme))
+            .show(ctx, |ui| history_surface(ui, vm, theme, s, history_size));
+        if surface.inner || surface.should_close() {
+            vm.release_notes.history = false;
+        }
         return;
     }
 
@@ -119,6 +131,35 @@ fn header(ui: &mut egui::Ui, theme: &UiTheme, title: &str, subtitle: &str, close
         });
     });
     clicked
+}
+
+/// The release notes of every version, like the model card; returns true to close it.
+fn history_surface(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, size: egui::Vec2) -> bool {
+    let (sp, g, t) = (&theme.spacing, &theme.geometry, &theme.typography);
+    let ss = &s.settings_window;
+    ui.set_min_size(size);
+    ui.set_max_size(size);
+    style::apply_typography(ui.style_mut(), t);
+    let mut close = header(ui, theme, s.updates_all, s.updates_history_desc, ss.close);
+    ui.separator();
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        frame::footer_row(ui, g.control_default, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close |= Button::new(Kind::Primary, ss.close).show(ui, theme).clicked();
+            });
+        });
+        ui.add_space(sp.xs);
+        ui.separator();
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            let mut area = egui::ScrollArea::vertical().id_salt("release_notes_history").auto_shrink([false, false]);
+            if std::mem::take(&mut vm.release_notes.history_fresh) {
+                area = area.vertical_scroll_offset(0.0);
+            }
+            let history = vm.notes_history();
+            area.show(ui, |ui| whats_new::notes(ui, theme, s, &history));
+        });
+    });
+    close
 }
 
 /// The model card surface; returns true to close it.
@@ -227,7 +268,7 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                         SettingsSection::Hotkeys => hotkeys(ui, vm, theme, s, out),
                         SettingsSection::Widget => widget(ui, vm, theme, ss, out),
                         SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
-                        SettingsSection::About => about(ui, theme, ss),
+                        SettingsSection::About => about(ui, vm, theme, s),
                     }
                 });
         });
@@ -1042,10 +1083,17 @@ fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
     });
 }
 
-fn about(ui: &mut egui::Ui, theme: &UiTheme, ss: &SettingsStrings) {
+fn about(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings) {
     let (p, t, sp) = (&theme.palette, &theme.typography, &theme.spacing);
+    let ss = &s.settings_window;
     ui.label(RichText::new(info::PRODUCT_NAME).size(t.heading).color(p.text).strong());
-    ui.label(RichText::new(format!("{} {}", ss.about_version, version::RELEASE)).size(t.caption).color(p.muted));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("{} {}", ss.about_version, version::RELEASE)).size(t.caption).color(p.muted));
+        if ui.link(RichText::new(s.updates_all).size(t.caption)).clicked() {
+            vm.release_notes.history = true;
+            vm.release_notes.history_fresh = true;
+        }
+    });
     ui.add_space(sp.xs);
     ui.label(RichText::new(ss.about_description).size(t.body).color(p.text));
     ui.add_space(sp.md);

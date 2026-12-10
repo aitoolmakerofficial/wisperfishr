@@ -6,6 +6,15 @@ versions: [Semantic Versioning](https://semver.org/). `scripts/release.ps1` turn
 
 ## [Unreleased]
 
+### Added
+- Release notes ("Updates"): after an update the notes of every newer release with notes open once
+  over the transcript, newest first, with a "Got it" button; an exclamation badge on the app mark
+  of the header and the floating widget opens them (the widget badge restores the main window).
+  "Got it" or starting a recording stores `last_seen_version` in `config.toml`; a first launch shows
+  nothing. Settings → About → "All changes" shows the whole history. Notes live in
+  `whats-new/<version>.<lang>.md` for every interface language and are built into the binary;
+  `scripts/release.ps1` refuses a minor or major release without them.
+
 ### Changed
 - GitHub Actions builds run only for `vX.Y.Z` tags (and by hand), not on every push.
 

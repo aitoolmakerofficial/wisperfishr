@@ -11,6 +11,8 @@
 //!
 //! On Windows (MSVC) it also links the WhisperFish R icon and version information, compiled with
 //! `rc.exe` from the newest Windows SDK; without the SDK the executable is built without them.
+//!
+//! Release notes `whats-new/<version>.<language>.md` are embedded as `OUT_DIR/whats_new.rs`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,6 +25,9 @@ fn main() {
     for p in [".git/HEAD", ".git/index", ".git/refs/tags", ".git/refs/heads", ".git/packed-refs"] {
         println!("cargo:rerun-if-changed={p}");
     }
+    if let Err(e) = embed_release_notes() {
+        println!("cargo:warning=release notes not embedded: {e}");
+    }
     let windows_msvc = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
     if windows_msvc {
@@ -30,6 +35,25 @@ fn main() {
             println!("cargo:warning=building without the WhisperFish R icon: {e}");
         }
     }
+}
+
+fn embed_release_notes() -> Result<(), String> {
+    let dir = Path::new(&std::env::var("CARGO_MANIFEST_DIR").map_err(|e| e.to_string())?).join("whats-new");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut entries = Vec::new();
+    if let Ok(read) = std::fs::read_dir(&dir) {
+        for path in read.flatten().map(|e| e.path()) {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let Some(stem) = name.strip_suffix(".md") else { continue };
+            let Some((version, lang)) = stem.rsplit_once('.') else { continue };
+            println!("cargo:rerun-if-changed={}", path.display());
+            entries.push(format!("    ({version:?}, {lang:?}, include_str!({:?})),\n", path.display().to_string()));
+        }
+    }
+    entries.sort();
+    let out = Path::new(&std::env::var("OUT_DIR").map_err(|e| e.to_string())?).join("whats_new.rs");
+    let code = format!("pub(super) static NOTES: &[(&str, &str, &str)] = &[\n{}];\n", entries.concat());
+    std::fs::write(out, code).map_err(|e| e.to_string())
 }
 
 fn windows_resources(pkg: &str, version: &str) -> Result<(), String> {

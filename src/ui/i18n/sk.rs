@@ -21,6 +21,12 @@ pub static STRINGS: Strings = Strings {
     empty_processing_body: "LLM upravuje prepis. Ak to chcete zastaviť, stlačte skratku zrušenia.",
     widget_title: "Miniokno WhisperFish R",
     widget_open_main: "Otvoriť WhisperFish R",
+    updates_title: "Aktualizácie",
+    updates_version: "Verzia",
+    updates_ok: "Rozumiem",
+    updates_badge: "Aktualizácie — pozrite si, čo sa zmenilo",
+    updates_all: "Všetky zmeny",
+    updates_history_desc: "Čo sa menilo od verzie k verzii",
 
     status_models_loading: "Načítava sa model…",
     status_models_missing: "Súbory modelu sa nenašli",

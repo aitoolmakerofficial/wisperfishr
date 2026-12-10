@@ -116,6 +116,14 @@ pub struct Strings {
     pub empty_processing_body: &'static str,
     pub widget_title: &'static str,
     pub widget_open_main: &'static str,
+    /// Release notes: overlay title, version caption prefix, close button, badge hover,
+    /// the About link and the subtitle of the history.
+    pub updates_title: &'static str,
+    pub updates_version: &'static str,
+    pub updates_ok: &'static str,
+    pub updates_badge: &'static str,
+    pub updates_all: &'static str,
+    pub updates_history_desc: &'static str,
     /// Prefix of the active microphone in the status hint.
     pub microphone: &'static str,
 

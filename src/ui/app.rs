@@ -92,6 +92,9 @@ impl eframe::App for RustyfishApp {
         while let Ok(ev) = self.events.try_recv() {
             self.vm.apply(ev);
         }
+        if let Some(cmd) = self.vm.take_notes_seen_by_recording() {
+            self.commands.send(cmd);
+        }
         self.sync_theme(ctx);
         self.fit_to_monitor(ctx);
         // The widget lives inside the main window's pass: keep that pass running while the

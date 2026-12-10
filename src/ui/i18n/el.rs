@@ -21,6 +21,12 @@ pub static STRINGS: Strings = Strings {
     empty_processing_body: "Το LLM ξαναγράφει την απομαγνητοφώνηση. Πατήστε τη συντόμευση ακύρωσης για διακοπή.",
     widget_title: "Μικρό παράθυρο WhisperFish R",
     widget_open_main: "Άνοιγμα του WhisperFish R",
+    updates_title: "Ενημερώσεις",
+    updates_version: "Έκδοση",
+    updates_ok: "Εντάξει",
+    updates_badge: "Ενημερώσεις — δείτε τι άλλαξε",
+    updates_all: "Όλες οι αλλαγές",
+    updates_history_desc: "Τι άλλαξε από έκδοση σε έκδοση",
 
     status_models_loading: "Φόρτωση μοντέλου…",
     status_models_missing: "Δεν βρέθηκαν τα αρχεία του μοντέλου",

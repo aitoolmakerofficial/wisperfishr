@@ -1,10 +1,11 @@
 //! Transcript well: the read-only text (selectable) or an empty state for the current phase,
-//! and a footer with counters.
+//! and a footer with counters; the release notes overlay takes its place while open.
 
 use eframe::egui;
 
 use crate::core::events::Command;
 use crate::ui::components::download_indicator::{self, DownloadProgress};
+use crate::ui::components::whats_new;
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{AppStatus, SettingsSection, ViewModel};
@@ -37,6 +38,10 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings,
 
     let background_art = vm.settings.as_ref().is_none_or(|s| s.ui.background_art);
     frame::inset(theme).show(ui, |ui| {
+        if vm.release_notes.open {
+            whats_new::overlay(ui, vm, theme, s, out);
+            return;
+        }
         if background_art {
             backdrop::paint(ui, ui.max_rect(), &theme.palette);
         }

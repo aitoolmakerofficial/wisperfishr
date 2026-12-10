@@ -15,3 +15,4 @@ pub mod onboarding;
 pub mod paragraphs;
 pub mod types;
 pub mod version;
+pub mod whats_new;

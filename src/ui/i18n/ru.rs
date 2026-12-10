@@ -21,6 +21,12 @@ pub static STRINGS: Strings = Strings {
     empty_processing_body: "LLM переписывает расшифровку. Нажмите сочетание отмены, чтобы остановить.",
     widget_title: "WhisperFish R — виджет",
     widget_open_main: "Открыть WhisperFish R",
+    updates_title: "Обновления",
+    updates_version: "Версия",
+    updates_ok: "Понятно",
+    updates_badge: "Есть обновления — посмотреть, что изменилось",
+    updates_all: "Все изменения",
+    updates_history_desc: "Что менялось от версии к версии",
 
     status_models_loading: "Загрузка модели…",
     status_models_missing: "Файлы модели не найдены",

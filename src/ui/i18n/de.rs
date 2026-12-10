@@ -21,6 +21,12 @@ pub static STRINGS: Strings = Strings {
     empty_processing_body: "Das LLM schreibt das Transkript um. Zum Abbrechen das Abbruch-Tastenkürzel drücken.",
     widget_title: "WhisperFish R – Widget",
     widget_open_main: "WhisperFish R öffnen",
+    updates_title: "Updates",
+    updates_version: "Version",
+    updates_ok: "Verstanden",
+    updates_badge: "Updates — sehen, was sich geändert hat",
+    updates_all: "Alle Änderungen",
+    updates_history_desc: "Was sich von Version zu Version geändert hat",
 
     status_models_loading: "Modell wird geladen…",
     status_models_missing: "Modelldateien nicht gefunden",

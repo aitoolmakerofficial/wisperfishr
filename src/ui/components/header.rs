@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, RichText, Sense, Stroke, StrokeKind};
 
+use crate::ui::components::whats_new;
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{ModelState, SettingsSection, ViewModel};
@@ -18,6 +19,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings)
         let (rect, _) = ui.allocate_exact_size(egui::vec2(g.control_primary, g.control_primary), Sense::hover());
         ui.painter().rect(rect, corner(g.radius_control), p.accent_soft, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
         paint_mark(ui, rect, vm, theme);
+        if !vm.unseen_notes().is_empty() && whats_new::badge(ui, rect, theme, s, "header_notes_badge").clicked() {
+            vm.release_notes.open = true;
+        }
 
         ui.add_space(sp.xs);
         ui.vertical(|ui| {

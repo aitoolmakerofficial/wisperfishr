@@ -9,3 +9,4 @@ pub mod floating_widget;
 pub mod header;
 pub mod settings_window;
 pub mod transcript;
+pub mod whats_new;

@@ -143,6 +143,8 @@ pub struct ModelStatus {
 pub struct Settings {
     /// App version that created the config on first launch; empty for older configs.
     pub created_with: String,
+    /// Last release whose release notes the user has seen; empty for configs from 2.0.0 and older.
+    pub last_seen_version: String,
     /// Expected spoken language (ISO 639-1). Metadata only for engines without a language hint.
     pub expected_language: String,
     /// Selected speech languages (ISO 639-1): offered on the main screen and as the current
@@ -478,6 +480,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             created_with: String::new(),
+            last_seen_version: String::new(),
             expected_language: "en".into(),
             selected_languages: vec!["ru".into(), "en".into()],
             ui: UiSettings {
