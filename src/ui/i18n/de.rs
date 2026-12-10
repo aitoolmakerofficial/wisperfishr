@@ -223,6 +223,8 @@ pub static STRINGS: Strings = Strings {
         postprocessing_desc: "Nach dem Stoppen wird das gesamte Transkript von einem Sprachmodell umgeschrieben. Der Text geht nur an den hier eingetragenen Server.",
         llm_enabled: "LLM-Bearbeitung",
         llm_enabled_desc: "Nach dem Stoppen schreibt das gewählte Profil das Transkript um.",
+        llm_show_button: "Schaltfläche im Hauptfenster",
+        llm_show_button_desc: "Die Schaltfläche zum Ein- und Ausschalten der LLM-Bearbeitung neben der Pegelanzeige anzeigen.",
         llm_profile: "Profil",
         llm_profile_desc: "Wie der Text umgeschrieben wird. Eingebaute Profile lassen sich nicht ändern.",
         profile_for_human: "Für Menschen",

@@ -221,6 +221,7 @@ struct HotkeyV2 {
 #[serde(default)]
 struct LlmV2 {
     enabled: bool,
+    show_button: bool,
     profile: String,
     backend: String,
     base_url: String,
@@ -304,6 +305,7 @@ impl From<&Settings> for FileV2 {
                 hotkey: HotkeyV2 { binding: s.hotkey.binding.clone(), cancel_binding: s.hotkey.cancel_binding.clone() },
                 llm: LlmV2 {
                     enabled: s.llm.enabled,
+                    show_button: s.llm.show_button,
                     profile: s.llm.profile.clone(),
                     backend: s.llm.backend.clone(),
                     base_url: s.llm.base_url.clone(),
@@ -369,6 +371,7 @@ impl From<FileV2> for Settings {
             hotkey: HotkeySettings { binding: x.hotkey.binding, cancel_binding: x.hotkey.cancel_binding },
             llm: LlmSettings {
                 enabled: x.llm.enabled,
+                show_button: x.llm.show_button,
                 profile: x.llm.profile,
                 backend: x.llm.backend,
                 base_url: x.llm.base_url,
@@ -562,17 +565,18 @@ min_silence_duration = 1.0
         let s = from_toml("version = 2
 ").unwrap();
         assert_eq!(s.llm, LlmSettings::default());
-        assert!(!s.llm.enabled && s.llm.timeout_secs == 120 && s.llm.block_recording);
+        assert!(!s.llm.enabled && s.llm.show_button && s.llm.timeout_secs == 120 && s.llm.block_recording);
         assert_eq!(s.hotkey.cancel_binding, "Ctrl+Shift+X");
 
         let s = from_toml("version = 2
 [features.llm]
 enabled = true
+show_button = false
 timeout_secs = 30
 [features.hotkey]
 cancel_binding = \"\"
 ").unwrap();
-        assert!(s.llm.enabled);
+        assert!(s.llm.enabled && !s.llm.show_button);
         assert_eq!(s.llm.timeout_secs, 30);
         assert_eq!(s.llm.base_url, "http://127.0.0.1:1234");
         assert!(s.hotkey.cancel_binding.is_empty());

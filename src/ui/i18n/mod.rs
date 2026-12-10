@@ -386,6 +386,8 @@ pub struct SettingsStrings {
     pub postprocessing_desc: &'static str,
     pub llm_enabled: &'static str,
     pub llm_enabled_desc: &'static str,
+    pub llm_show_button: &'static str,
+    pub llm_show_button_desc: &'static str,
     pub llm_profile: &'static str,
     pub llm_profile_desc: &'static str,
     pub profile_for_human: &'static str,

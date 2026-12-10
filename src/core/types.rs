@@ -345,6 +345,7 @@ pub struct HotkeySettings {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LlmSettings {
     pub enabled: bool,
+    pub show_button: bool,
     /// Built-in profile id.
     pub profile: String,
     /// "openai_compat" now; "llama_cpp" later.
@@ -363,6 +364,7 @@ impl Default for LlmSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            show_button: true,
             profile: "for-human".into(),
             backend: "openai_compat".into(),
             base_url: "http://127.0.0.1:1234".into(),

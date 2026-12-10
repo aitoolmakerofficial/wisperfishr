@@ -38,21 +38,19 @@ pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings,
         let elapsed = vm.elapsed_secs(Instant::now());
         // The meter gives up width first when the window is narrow.
         let g = &theme.geometry;
-        let spare = ui.available_width() - g.select_compact_width - g.control_small - g.control_primary - ui.spacing().item_spacing.x * 4.0;
+        let show_llm = vm.settings.as_ref().is_some_and(|settings| settings.llm.show_button);
+        let llm_width = if show_llm { g.control_primary + ui.spacing().item_spacing.x } else { 0.0 };
+        let spare = ui.available_width() - g.select_compact_width - g.control_small - llm_width - ui.spacing().item_spacing.x * 3.0;
         let width = spare.min(g.meter_width).max(g.meter_min_width);
         level_meter::show(ui, theme, &vm.levels, elapsed, vm.recording(), width);
 
-        let llm_enabled = vm.settings.as_ref().is_some_and(|settings| settings.llm.enabled);
-        let label = if llm_enabled { s.llm_disable } else { s.llm_enable };
-        let kind = if llm_enabled { Kind::Primary } else { Kind::Secondary };
-        if IconButton::new(Icon::Sparkle, label)
-            .kind(kind)
-            .size(Size::Primary)
-            .enabled(vm.settings.is_some())
-            .show(ui, theme)
-            .clicked()
-        {
-            out.extend(vm.change_settings(|settings| settings.llm.enabled = !llm_enabled));
+        if show_llm {
+            let llm_enabled = vm.settings.as_ref().is_some_and(|settings| settings.llm.enabled);
+            let label = if llm_enabled { s.llm_disable } else { s.llm_enable };
+            let kind = if llm_enabled { Kind::Primary } else { Kind::Secondary };
+            if IconButton::new(Icon::Sparkle, label).kind(kind).size(Size::Primary).show(ui, theme).clicked() {
+                out.extend(vm.change_settings(|settings| settings.llm.enabled = !llm_enabled));
+            }
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
