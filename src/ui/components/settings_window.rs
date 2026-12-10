@@ -13,7 +13,7 @@ use crate::core::version;
 use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
-use crate::core::types::{ActiveDevice, ColorScheme, DeviceSource, FileCheck};
+use crate::core::types::{ActiveDevice, ColorScheme, DeviceSource, FileCheck, ParagraphMode, ParagraphSettings};
 use crate::core::llm_profiles as profiles;
 use crate::ui::theme::{palette, style, UiTheme};
 use crate::ui::components::download_indicator;
@@ -22,7 +22,7 @@ use crate::ui::widgets::button::{Button, Kind, Size};
 use crate::ui::widgets::status_badge::{self, Tone};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
-use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggle};
+use crate::ui::widgets::{choice_chip, frame, nav_item, number_input, select, text_input, toggle};
 
 const SEPARATOR_SPACING: f32 = 6.0;
 
@@ -308,6 +308,7 @@ fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStri
             out.extend(vm.change_settings(|s| s.ui.color_scheme = scheme));
         }
     });
+    paragraphs(ui, vm, theme, ss, out);
     let mut art = st.ui.background_art;
     row(ui, theme, ss.background_art, ss.background_art_desc, |ui| {
         if toggle::switch(ui, theme, &mut art, ss.background_art, true).changed() {
@@ -330,6 +331,53 @@ fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStri
         if toggle::show(ui, theme, &mut error, ss.sound_on_error, cues.enabled).changed() {
             out.extend(vm.change_settings(|s| s.sound_cues.on_error = error));
         }
+    });
+}
+
+/// The toggle, then the mode and its parameter, always laid out and disabled while off.
+fn paragraphs(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    let par = &st.ui.paragraphs;
+    let mut enabled = par.enabled;
+    row(ui, theme, ss.paragraphs, ss.paragraphs_desc, |ui| {
+        if toggle::switch(ui, theme, &mut enabled, ss.paragraphs, true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.paragraphs.enabled = enabled));
+        }
+    });
+    let width = theme.geometry.select_width;
+    ui.indent("paragraphs", |ui| {
+        ui.add_enabled_ui(par.enabled, |ui| {
+            let modes: Vec<_> = ParagraphMode::ALL.into_iter().zip(ss.paragraph_modes).map(|(m, n)| (m, n.to_owned())).collect();
+            let mut mode = par.mode;
+            let label = modes.iter().find(|(m, _)| *m == mode).map_or(String::new(), |(_, n)| n.clone());
+            row(ui, theme, ss.paragraph_mode, "", |ui| {
+                if select::show(ui, theme, "paragraph_mode", &mut mode, &modes, &label, width).changed() {
+                    out.extend(vm.change_settings(|s| s.ui.paragraphs.mode = mode));
+                }
+            });
+            let index = ParagraphMode::ALL.iter().position(|m| *m == par.mode).unwrap_or(0);
+            let (lo, hi) = match par.mode {
+                ParagraphMode::Pauses => ParagraphSettings::PAUSE_SECS,
+                ParagraphMode::Sentences => (ParagraphSettings::SENTENCES.0 as f32, ParagraphSettings::SENTENCES.1 as f32),
+                ParagraphMode::Words => (ParagraphSettings::WORDS.0 as f32, ParagraphSettings::WORDS.1 as f32),
+            };
+            let (mut value, step, decimals) = match par.mode {
+                ParagraphMode::Pauses => (par.pause_secs as f64, 0.5, 1),
+                ParagraphMode::Sentences => (par.sentences as f64, 1.0, 0),
+                ParagraphMode::Words => (par.words as f64, 10.0, 0),
+            };
+            let spec = number_input::Spec { min: lo as f64, max: hi as f64, step, decimals };
+            let mode = par.mode;
+            row(ui, theme, ss.paragraph_params[index], "", |ui| {
+                if number_input::show(ui, theme, mode.code(), &mut value, &spec, width) {
+                    out.extend(vm.change_settings(|s| match mode {
+                        ParagraphMode::Pauses => s.ui.paragraphs.pause_secs = value as f32,
+                        ParagraphMode::Sentences => s.ui.paragraphs.sentences = value as u32,
+                        ParagraphMode::Words => s.ui.paragraphs.words = value as u32,
+                    }));
+                }
+            });
+        });
     });
 }
 

@@ -14,7 +14,7 @@ use crate::core::error::CoreError;
 use crate::core::types::{
     CaptureSettings, ClipboardSettings, HotkeySettings, LlmSettings, LoggingSettings,
     ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
-    ColorScheme, UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
+    ColorScheme, ParagraphMode, ParagraphSettings, UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
 };
 
 const VERSION: u32 = 2;
@@ -143,6 +143,17 @@ struct UiV2 {
     theme_file: PathBuf,
     /// `[ui.widget]`; a table, so it stays after the plain values.
     widget: WidgetV2,
+    paragraphs: ParagraphsV2,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct ParagraphsV2 {
+    enabled: bool,
+    mode: String,
+    pause_secs: f32,
+    sentences: u32,
+    words: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -277,6 +288,13 @@ impl From<&Settings> for FileV2 {
                 language: s.ui.language.clone(),
                 color_scheme: s.ui.color_scheme.code().to_owned(),
                 theme_file: s.ui.theme_file.clone(),
+                paragraphs: ParagraphsV2 {
+                    enabled: s.ui.paragraphs.enabled,
+                    mode: s.ui.paragraphs.mode.code().to_owned(),
+                    pause_secs: s.ui.paragraphs.pause_secs,
+                    sentences: s.ui.paragraphs.sentences,
+                    words: s.ui.paragraphs.words,
+                },
                 widget: WidgetV2 {
                     enabled: s.ui.widget.enabled,
                     always_on_top: s.ui.widget.always_on_top,
@@ -345,6 +363,14 @@ impl From<FileV2> for Settings {
                 background_art: f.ui.background_art,
                 language: f.ui.language,
                 color_scheme: ColorScheme::from_code(&f.ui.color_scheme),
+                paragraphs: ParagraphSettings {
+                    enabled: f.ui.paragraphs.enabled,
+                    mode: ParagraphMode::from_code(&f.ui.paragraphs.mode),
+                    pause_secs: f.ui.paragraphs.pause_secs,
+                    sentences: f.ui.paragraphs.sentences,
+                    words: f.ui.paragraphs.words,
+                }
+                .clamped(),
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
                 widget: WidgetSettings {
@@ -415,6 +441,7 @@ default_from_settings! {
     FileV2 => |f| f;
     UiV2 => |f| f.ui;
     WidgetV2 => |f| f.ui.widget;
+    ParagraphsV2 => |f| f.ui.paragraphs;
     FeaturesV2 => |f| f.features;
     CaptureV2 => |f| f.features.capture;
     SttV2 => |f| f.features.stt;
@@ -531,6 +558,7 @@ min_silence_duration = 1.0
         s.capture.favorite_device = "Микрофон (USB Audio)".into();
         s.ui.background_art = false;
         s.ui.color_scheme = ColorScheme::Contrast;
+        s.ui.paragraphs = ParagraphSettings { enabled: true, mode: ParagraphMode::Words, pause_secs: 2.5, sentences: 4, words: 80 };
         s.ui.widget = WidgetSettings { enabled: true, always_on_top: false, position: Some([120.0, -40.5]) };
         s.models.root = PathBuf::from("M:/models");
         s.models.languages.insert("ru".into(), "qwen3".into());

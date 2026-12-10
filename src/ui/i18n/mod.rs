@@ -290,6 +290,13 @@ pub struct SettingsStrings {
     pub color_scheme_desc: &'static str,
     /// Names in `ColorScheme::ALL` order.
     pub color_schemes: [&'static str; 5],
+    pub paragraphs: &'static str,
+    pub paragraphs_desc: &'static str,
+    pub paragraph_mode: &'static str,
+    /// Names in `ParagraphMode::ALL` order.
+    pub paragraph_modes: [&'static str; 3],
+    /// Parameter labels in `ParagraphMode::ALL` order.
+    pub paragraph_params: [&'static str; 3],
     pub sounds: &'static str,
     pub sounds_desc: &'static str,
     pub sound_on_copied: &'static str,

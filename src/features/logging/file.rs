@@ -140,7 +140,7 @@ pub fn describe(event: &Event) -> Option<(Level, String)> {
         Event::SpeechActive(on) => (Debug, format!("speech {}", if *on { "on" } else { "off" })),
         // 20 per second: too frequent for the log, and derived from audio.
         Event::AudioLevel(_) => return None,
-        Event::PhraseReady(p) => (
+        Event::PhraseReady { phrase: p, .. } => (
             Info,
             format!(
                 "phrase: {} chars, audio {:.1} s, decode {:.2} s, rtf {:.3}",
@@ -202,9 +202,9 @@ mod tests {
 
     #[test]
     fn transcript_text_never_logged() {
-        let p = Phrase { text: SECRET.into(), audio_secs: 2.0, decode_secs: 0.2 };
+        let p = Phrase { text: SECRET.into(), audio_secs: 2.0, decode_secs: 0.2, pause_before_secs: 0.0 };
         let events = [
-            Event::PhraseReady(p),
+            Event::PhraseReady { phrase: p, appended: String::new() },
             Event::SessionStopped { transcript: SECRET.into() },
             Event::CopyRequested { transcript: SECRET.into() },
             Event::PipelineFinished { text: SECRET.into() },

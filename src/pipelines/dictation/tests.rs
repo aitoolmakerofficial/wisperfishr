@@ -86,7 +86,7 @@ struct FakeVad {
 impl FakeVad {
     fn close(&mut self) {
         if !self.current.is_empty() {
-            self.ready.push(Segment { samples_16k: std::mem::take(&mut self.current) });
+            self.ready.push(Segment { samples_16k: std::mem::take(&mut self.current), pause_before_secs: 0.0 });
         }
     }
 }
@@ -128,7 +128,7 @@ impl SttProvider for FakeStt {
         if v == 9 {
             return Err(CoreError::Stt("boom".into()));
         }
-        Ok(Phrase { text: format!("w{v}"), audio_secs: 1.0, decode_secs: 0.1 })
+        Ok(Phrase { text: format!("w{v}"), audio_secs: 1.0, decode_secs: 0.1, pause_before_secs: seg.pause_before_secs })
     }
 }
 
@@ -238,7 +238,7 @@ fn phrases(events: &[Event]) -> Vec<String> {
     events
         .iter()
         .filter_map(|e| match e {
-            Event::PhraseReady(p) => Some(p.text.clone()),
+            Event::PhraseReady { phrase: p, .. } => Some(p.text.clone()),
             _ => None,
         })
         .collect()

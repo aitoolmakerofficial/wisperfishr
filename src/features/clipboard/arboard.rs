@@ -87,8 +87,8 @@ mod tests {
     #[test]
     fn auto_copy_only_when_the_pipeline_finishes() {
         let (mut l, log, ctx) = setup(true);
-        let phrase = Phrase { text: "hello".into(), audio_secs: 1.0, decode_secs: 0.1 };
-        l.on_event(&Event::PhraseReady(phrase), &ctx);
+        let phrase = Phrase { text: "hello".into(), audio_secs: 1.0, decode_secs: 0.1, pause_before_secs: 0.0 };
+        l.on_event(&Event::PhraseReady { phrase, appended: String::new() }, &ctx);
         l.on_event(&Event::SessionStopped { transcript: "hello world".into() }, &ctx);
         assert!(log.lock().unwrap().is_empty(), "must not copy per phrase or on Stop");
         l.on_event(&Event::PipelineFinished { text: "Hello, world.".into() }, &ctx);

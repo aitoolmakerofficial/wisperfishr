@@ -37,8 +37,7 @@ pub fn show<T: PartialEq + Clone>(
     response
 }
 
-/// A select whose items carry a color swatch `[surface, accent]`; the swatch of the current value
-/// is shown to the left of the closed box.
+/// A select whose popup items carry a color swatch `[surface, accent]`.
 pub fn show_swatched<T: PartialEq + Clone>(
     ui: &mut egui::Ui,
     theme: &UiTheme,
@@ -67,11 +66,6 @@ pub fn show_swatched<T: PartialEq + Clone>(
             }
         })
         .response;
-    if let Some((.., colors)) = current {
-        let side = theme.geometry.icon;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
-        paint_swatch(ui.painter(), rect, theme, *colors);
-    }
     if *value != before {
         response.mark_changed();
     }

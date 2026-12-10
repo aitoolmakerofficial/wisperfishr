@@ -13,6 +13,13 @@ language = "ru"            # interface: ru | en | de | el | sk
 color_scheme = "amber"     # amber | green | blue | mono | contrast
 theme_file = "theme.toml"    # optional color overrides, next to this file; see theme.example.toml
 
+[ui.paragraphs]              # taken when a recording starts
+enabled = false
+mode = "pauses"              # pauses | sentences | words
+pause_secs = 1.5             # pauses: silence before a phrase, 0.5–10
+sentences = 3                # sentences: per paragraph, 1–20
+words = 60                   # words: per paragraph, approx., 10–500; breaks at a sentence end
+
 [features.capture]
 provider = "cpal"
 device = ""                  # current choice; empty = system default

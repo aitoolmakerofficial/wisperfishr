@@ -378,11 +378,8 @@ impl ViewModel {
                 self.levels.drain(..excess);
             }
             Event::SpeechActive(_) => {}
-            Event::PhraseReady(p) => {
-                if !self.transcript.is_empty() {
-                    self.transcript.push(' ');
-                }
-                self.transcript.push_str(&p.text);
+            Event::PhraseReady { phrase: p, appended } => {
+                self.transcript.push_str(&appended);
                 self.audio_secs += p.audio_secs;
                 self.decode_secs += p.decode_secs;
                 self.last_rtf = Some(p.rtf());
@@ -445,7 +442,8 @@ mod tests {
     use crate::core::types::{DownloadStage, Phrase};
 
     fn phrase(t: &str) -> Event {
-        Event::PhraseReady(Phrase { text: t.into(), audio_secs: 2.0, decode_secs: 0.5 })
+        let text = t.to_owned();
+        Event::PhraseReady { phrase: Phrase { text: text.clone(), audio_secs: 2.0, decode_secs: 0.5, pause_before_secs: 0.0 }, appended: text }
     }
 
     fn info() -> CaptureInfo {
@@ -464,7 +462,7 @@ mod tests {
         vm.apply(Event::SessionStarted(info()));
         assert!(vm.recording());
         vm.apply(phrase("hello"));
-        vm.apply(phrase("world"));
+        vm.apply(phrase(" world"));
         assert_eq!(vm.transcript, "hello world");
         assert_eq!(vm.rtf_total(), Some(0.25));
         vm.apply(Event::SessionFinishing);

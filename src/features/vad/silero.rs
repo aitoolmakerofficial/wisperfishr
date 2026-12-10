@@ -14,6 +14,8 @@ const WINDOW: usize = 512;
 pub struct SileroProvider {
     vad: VoiceActivityDetector,
     pending: Vec<f32>,
+    /// End of the previous segment in samples since `reset`; `None` before the first one.
+    prev_end: Option<i64>,
 }
 
 impl SileroProvider {
@@ -39,7 +41,7 @@ impl SileroProvider {
         let buffer_secs = s.max_speech_duration.max(1.0) + 10.0;
         let vad = VoiceActivityDetector::create(&cfg, buffer_secs)
             .ok_or_else(|| CoreError::VadLoad(model.to_path_buf()))?;
-        Ok(Self { vad, pending: Vec::with_capacity(WINDOW * 4) })
+        Ok(Self { vad, pending: Vec::with_capacity(WINDOW * 4), prev_end: None })
     }
 }
 
@@ -66,9 +68,12 @@ impl VadProvider for SileroProvider {
     fn pop_segment(&mut self) -> Option<Segment> {
         let seg = self.vad.front()?;
         let samples_16k = seg.samples().to_vec();
+        let start = seg.start();
         drop(seg);
         self.vad.pop();
-        Some(Segment { samples_16k })
+        let gap = self.prev_end.map_or(start, |end| (start - end).max(0));
+        self.prev_end = Some(start + samples_16k.len() as i64);
+        Some(Segment { samples_16k, pause_before_secs: gap as f32 / MODEL_SAMPLE_RATE as f32 })
     }
 
     fn speech_active(&self) -> bool {
@@ -79,5 +84,6 @@ impl VadProvider for SileroProvider {
         self.vad.clear();
         self.vad.reset();
         self.pending.clear();
+        self.prev_end = None;
     }
 }

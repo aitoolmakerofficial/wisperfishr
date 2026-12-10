@@ -72,7 +72,9 @@ pub enum Event {
     /// RMS of the latest 50 ms of captured audio at the model rate, 0..=1; at most 20 per
     /// second of audio. A level only, never samples (Art. 8.1).
     AudioLevel(f32),
-    PhraseReady(Phrase),
+    /// `appended`: the exact text the controller added to the transcript for this phrase,
+    /// separator and paragraph breaks included.
+    PhraseReady { phrase: Phrase, appended: String },
     /// Stop requested; the tail is being transcribed.
     SessionFinishing,
     /// Session finished, tail flushed. Carries the full session transcript (Art. 4.6).
