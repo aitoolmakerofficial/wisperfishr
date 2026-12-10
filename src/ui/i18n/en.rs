@@ -123,7 +123,7 @@ pub static STRINGS: Strings = Strings {
         background_art_desc: "A faint koi carp behind the transcript.",
         color_scheme: "Color scheme",
         color_scheme_desc: "Colors of the whole interface, the floating widget included.",
-        color_schemes: ["Amber", "Green", "Blue", "Monochrome", "High contrast"],
+        color_schemes: ["Amber", "Graphite", "Warm paper", "Clean light", "High contrast"],
         paragraphs: "Split into paragraphs",
         paragraphs_desc: "Splits long dictation into paragraphs while recording. Changes apply from the next recording.",
         paragraph_mode: "Mode",

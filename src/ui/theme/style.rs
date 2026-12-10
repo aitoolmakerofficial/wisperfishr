@@ -8,13 +8,13 @@ use eframe::egui::{
 
 use super::{Typography, UiTheme};
 
-/// Installs the theme for both egui light and dark modes and pins dark mode, so the window
-/// looks the same whatever the OS theme is.
+/// Installs the theme for both egui light and dark modes and pins the mode of the palette, so the
+/// window looks the same whatever the OS theme is.
 pub fn install(ctx: &egui::Context, theme: &UiTheme) {
     let style = build(theme);
     ctx.set_style_of(egui::Theme::Dark, style.clone());
     ctx.set_style_of(egui::Theme::Light, style);
-    ctx.set_theme(egui::Theme::Dark);
+    ctx.set_theme(if theme.palette.is_dark() { egui::Theme::Dark } else { egui::Theme::Light });
 }
 
 /// Text sizes of a part of the window (the settings window has its own, see `for_settings`).
@@ -31,7 +31,8 @@ pub fn apply_typography(style: &mut egui::Style, t: &Typography) {
 
 pub fn build(theme: &UiTheme) -> egui::Style {
     let (p, s, t, g) = (&theme.palette, &theme.spacing, &theme.typography, &theme.geometry);
-    let mut style = egui::Style { visuals: Visuals::dark(), ..Default::default() };
+    let dark = p.is_dark();
+    let mut style = egui::Style { visuals: if dark { Visuals::dark() } else { Visuals::light() }, ..Default::default() };
 
     apply_typography(&mut style, t);
 
@@ -53,7 +54,7 @@ pub fn build(theme: &UiTheme) -> egui::Style {
     };
 
     let v = &mut style.visuals;
-    v.dark_mode = true;
+    v.dark_mode = dark;
     v.override_text_color = None;
     v.weak_text_color = Some(p.faint);
     v.widgets = Widgets {

@@ -123,7 +123,7 @@ pub static STRINGS: Strings = Strings {
         background_art_desc: "Ein dezenter Koi-Karpfen hinter dem Transkript.",
         color_scheme: "Farbschema",
         color_scheme_desc: "Farben der gesamten Oberfläche, einschließlich des schwebenden Widgets.",
-        color_schemes: ["Bernstein", "Grün", "Blau", "Monochrom", "Hoher Kontrast"],
+        color_schemes: ["Bernstein", "Graphit", "Warmes Papier", "Hell", "Hoher Kontrast"],
         paragraphs: "In Absätze aufteilen",
         paragraphs_desc: "Teilt lange Diktate schon während der Aufnahme in Absätze. Änderungen gelten ab der nächsten Aufnahme.",
         paragraph_mode: "Modus",

@@ -123,7 +123,7 @@ pub static STRINGS: Strings = Strings {
         background_art_desc: "Jemný kapor koi za prepisom.",
         color_scheme: "Farebná schéma",
         color_scheme_desc: "Farby celého rozhrania vrátane plávajúceho widgetu.",
-        color_schemes: ["Jantár", "Zelená", "Modrá", "Monochróm", "Vysoký kontrast"],
+        color_schemes: ["Jantár", "Grafit", "Teplý papier", "Svetlá", "Vysoký kontrast"],
         paragraphs: "Deliť na odseky",
         paragraphs_desc: "Rozdelí dlhé diktovanie na odseky už počas nahrávania. Zmeny platia od ďalšieho nahrávania.",
         paragraph_mode: "Režim",

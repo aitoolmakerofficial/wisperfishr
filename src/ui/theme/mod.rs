@@ -62,10 +62,10 @@ impl Default for UiTheme {
 pub fn palette(scheme: ColorScheme) -> Palette {
     match scheme {
         ColorScheme::Amber => amber::theme().palette,
-        ColorScheme::Green => schemes::GREEN,
-        ColorScheme::Blue => schemes::BLUE,
-        ColorScheme::Mono => schemes::MONO,
-        ColorScheme::Contrast => schemes::CONTRAST,
+        ColorScheme::Graphite => schemes::GRAPHITE,
+        ColorScheme::Paper => schemes::WARM_PAPER,
+        ColorScheme::Light => schemes::CLEAN_LIGHT,
+        ColorScheme::Contrast => schemes::HIGH_CONTRAST,
     }
 }
 
@@ -96,6 +96,14 @@ pub struct Palette {
     pub overlay: Color32,
     /// The koi background illustration.
     pub illustration: Color32,
+}
+
+impl Palette {
+    /// Light text on the window means a dark scheme.
+    pub fn is_dark(&self) -> bool {
+        let luma = |c: Color32| 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
+        luma(self.window) < luma(self.text)
+    }
 }
 
 /// Spacing scale, logical points.

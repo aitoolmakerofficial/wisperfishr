@@ -256,21 +256,21 @@ impl ParagraphMode {
 pub enum ColorScheme {
     #[default]
     Amber,
-    Green,
-    Blue,
-    Mono,
+    Graphite,
+    Paper,
+    Light,
     Contrast,
 }
 
 impl ColorScheme {
-    pub const ALL: [ColorScheme; 5] = [Self::Amber, Self::Green, Self::Blue, Self::Mono, Self::Contrast];
+    pub const ALL: [ColorScheme; 5] = [Self::Amber, Self::Graphite, Self::Paper, Self::Light, Self::Contrast];
 
     pub fn code(self) -> &'static str {
         match self {
             Self::Amber => "amber",
-            Self::Green => "green",
-            Self::Blue => "blue",
-            Self::Mono => "mono",
+            Self::Graphite => "graphite",
+            Self::Paper => "paper",
+            Self::Light => "light",
             Self::Contrast => "contrast",
         }
     }
