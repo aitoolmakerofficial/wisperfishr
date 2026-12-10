@@ -1,16 +1,18 @@
 //! The UI theme (amber plan, section 3): one set of semantic colors and sizes.
 //!
-//! Every color and size used by the window comes from `UiTheme`. Colors may be overridden by
-//! the user (`theme.toml`, delivered through `Settings`); sizes are code constants in `amber.rs`.
+//! Every color and size used by the window comes from `UiTheme`. Colors come from the chosen
+//! color scheme, then the user's `theme.toml` overrides (delivered through `Settings`); sizes are
+//! code constants in `amber.rs`.
 //! `style.rs` is the only place that translates the theme into egui.
 
 mod amber;
 mod overrides;
+mod schemes;
 pub mod style;
 
 use eframe::egui::Color32;
 
-use crate::core::types::ThemeColors;
+use crate::core::types::{ColorScheme, ThemeColors};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiTheme {
@@ -23,9 +25,10 @@ pub struct UiTheme {
 }
 
 impl UiTheme {
-    /// The amber default with the user's color overrides applied.
-    pub fn new(overrides: &ThemeColors) -> Self {
+    /// The scheme's palette with the user's color overrides applied.
+    pub fn new(scheme: ColorScheme, overrides: &ThemeColors) -> Self {
         let mut theme = amber::theme();
+        theme.palette = palette(scheme);
         overrides::apply(&mut theme.palette, overrides);
         theme
     }
@@ -46,6 +49,23 @@ impl UiTheme {
     /// The same theme with the settings window text sizes.
     pub fn for_settings(&self) -> Self {
         Self { typography: self.settings_typography, ..self.clone() }
+    }
+}
+
+impl Default for UiTheme {
+    fn default() -> Self {
+        Self::new(ColorScheme::default(), &ThemeColors::default())
+    }
+}
+
+/// The scheme's palette without overrides.
+pub fn palette(scheme: ColorScheme) -> Palette {
+    match scheme {
+        ColorScheme::Amber => amber::theme().palette,
+        ColorScheme::Graphite => schemes::GRAPHITE,
+        ColorScheme::Paper => schemes::WARM_PAPER,
+        ColorScheme::Light => schemes::CLEAN_LIGHT,
+        ColorScheme::Contrast => schemes::HIGH_CONTRAST,
     }
 }
 
@@ -76,6 +96,14 @@ pub struct Palette {
     pub overlay: Color32,
     /// The koi background illustration.
     pub illustration: Color32,
+}
+
+impl Palette {
+    /// Light text on the window means a dark scheme.
+    pub fn is_dark(&self) -> bool {
+        let luma = |c: Color32| 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
+        luma(self.window) < luma(self.text)
+    }
 }
 
 /// Spacing scale, logical points.
@@ -126,9 +154,8 @@ pub struct Geometry {
     pub select_width: f32,
     /// Compact select (speech language code in the action bar).
     pub select_compact_width: f32,
-    /// Settings window (shrinks to fit small windows).
+    /// Settings window width (shrinks to fit small windows); its height follows the main window.
     pub settings_width: f32,
-    pub settings_height: f32,
     pub sidebar_width: f32,
     /// Narrowest favorite chip; chips stretch to fill their row.
     pub chip_min_width: f32,

@@ -28,6 +28,8 @@ pub struct CaptureInfo {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Segment {
     pub samples_16k: Vec<f32>,
+    /// Silence since the previous segment of the session; 0 after a cut at the maximum duration.
+    pub pause_before_secs: f32,
 }
 
 impl Segment {
@@ -42,6 +44,8 @@ pub struct Phrase {
     pub text: String,
     pub audio_secs: f32,
     pub decode_secs: f32,
+    /// From the segment: silence before this phrase.
+    pub pause_before_secs: f32,
 }
 
 impl Phrase {
@@ -139,6 +143,8 @@ pub struct ModelStatus {
 pub struct Settings {
     /// App version that created the config on first launch; empty for older configs.
     pub created_with: String,
+    /// Last release whose release notes the user has seen; empty for configs from 2.0.0 and older.
+    pub last_seen_version: String,
     /// Expected spoken language (ISO 639-1). Metadata only for engines without a language hint.
     pub expected_language: String,
     /// Selected speech languages (ISO 639-1): offered on the main screen and as the current
@@ -184,11 +190,97 @@ pub struct UiSettings {
     pub background_art: bool,
     /// Interface language: "ru", "en", "de", "el" or "sk".
     pub language: String,
+    pub color_scheme: ColorScheme,
+    pub paragraphs: ParagraphSettings,
     /// Optional color overrides file; relative = next to the config. Empty = none.
     pub theme_file: PathBuf,
     /// Overrides read from `theme_file` at startup; not written back to the config.
     pub theme_colors: ThemeColors,
     pub widget: WidgetSettings,
+}
+
+/// How recognized phrases are split into paragraphs; taken when a recording starts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParagraphSettings {
+    pub enabled: bool,
+    pub mode: ParagraphMode,
+    pub pause_secs: f32,
+    pub sentences: u32,
+    pub words: u32,
+}
+
+impl ParagraphSettings {
+    pub const PAUSE_SECS: (f32, f32) = (0.5, 10.0);
+    pub const SENTENCES: (u32, u32) = (1, 20);
+    pub const WORDS: (u32, u32) = (10, 500);
+
+    pub fn clamped(mut self) -> Self {
+        self.pause_secs = self.pause_secs.clamp(Self::PAUSE_SECS.0, Self::PAUSE_SECS.1);
+        self.sentences = self.sentences.clamp(Self::SENTENCES.0, Self::SENTENCES.1);
+        self.words = self.words.clamp(Self::WORDS.0, Self::WORDS.1);
+        self
+    }
+}
+
+impl Default for ParagraphSettings {
+    fn default() -> Self {
+        Self { enabled: false, mode: ParagraphMode::Pauses, pause_secs: 1.5, sentences: 3, words: 60 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ParagraphMode {
+    #[default]
+    Pauses,
+    Sentences,
+    Words,
+}
+
+impl ParagraphMode {
+    pub const ALL: [ParagraphMode; 3] = [Self::Pauses, Self::Sentences, Self::Words];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Pauses => "pauses",
+            Self::Sentences => "sentences",
+            Self::Words => "words",
+        }
+    }
+
+    /// Unknown codes fall back to the default.
+    pub fn from_code(code: &str) -> Self {
+        Self::ALL.into_iter().find(|m| m.code() == code).unwrap_or_default()
+    }
+}
+
+/// A predefined palette of the whole interface.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColorScheme {
+    #[default]
+    Amber,
+    Graphite,
+    Paper,
+    Light,
+    Contrast,
+}
+
+impl ColorScheme {
+    pub const ALL: [ColorScheme; 5] = [Self::Amber, Self::Graphite, Self::Paper, Self::Light, Self::Contrast];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Amber => "amber",
+            Self::Graphite => "graphite",
+            Self::Paper => "paper",
+            Self::Light => "light",
+            Self::Contrast => "contrast",
+        }
+    }
+
+    /// Unknown codes fall back to the default.
+    pub fn from_code(code: &str) -> Self {
+        Self::ALL.into_iter().find(|s| s.code() == code).unwrap_or_default()
+    }
 }
 
 /// The floating widget: a small window with the record button and the audio level.
@@ -388,12 +480,15 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             created_with: String::new(),
+            last_seen_version: String::new(),
             expected_language: "en".into(),
             selected_languages: vec!["ru".into(), "en".into()],
             ui: UiSettings {
                 clear_on_start: true,
                 background_art: true,
                 language: "ru".into(),
+                color_scheme: ColorScheme::Amber,
+                paragraphs: ParagraphSettings::default(),
                 theme_file: PathBuf::from(DEFAULT_THEME_FILE),
                 theme_colors: ThemeColors::default(),
                 widget: WidgetSettings::default(),
@@ -505,7 +600,7 @@ mod tests {
 
     #[test]
     fn segment_duration() {
-        let s = Segment { samples_16k: vec![0.0; 8_000] };
+        let s = Segment { samples_16k: vec![0.0; 8_000], pause_before_secs: 0.0 };
         assert!((s.duration_secs() - 0.5).abs() < 1e-6);
     }
 }

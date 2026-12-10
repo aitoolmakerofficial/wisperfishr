@@ -142,11 +142,10 @@ impl Button {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
 
     #[test]
     fn primary_uses_accent_and_ink() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         let c = colors(Kind::Primary, Interaction::Idle, &p);
         assert_eq!((c.fill, c.content), (p.accent, p.accent_ink));
         assert_eq!(colors(Kind::Primary, Interaction::Hovered, &p).fill, p.accent_hover);
@@ -154,7 +153,7 @@ mod tests {
 
     #[test]
     fn danger_is_distinct_from_primary_in_every_enabled_state() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         for state in [Interaction::Idle, Interaction::Hovered, Interaction::Pressed] {
             assert_ne!(colors(Kind::Danger, state, &p), colors(Kind::Primary, state, &p));
         }
@@ -162,7 +161,7 @@ mod tests {
 
     #[test]
     fn disabled_is_legible_and_inactive_looking() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         for kind in [Kind::Primary, Kind::Secondary, Kind::Danger, Kind::Ghost] {
             let c = colors(kind, Interaction::Disabled, &p);
             assert_eq!(c.content, p.faint, "{kind:?}");
@@ -172,7 +171,7 @@ mod tests {
 
     #[test]
     fn hover_and_press_change_the_look() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         for kind in [Kind::Primary, Kind::Secondary, Kind::Danger, Kind::Ghost] {
             let idle = colors(kind, Interaction::Idle, &p);
             assert_ne!(idle, colors(kind, Interaction::Hovered, &p), "{kind:?}");
@@ -182,7 +181,7 @@ mod tests {
 
     #[test]
     fn heights_come_from_geometry() {
-        let mut g = UiTheme::new(&ThemeColors::default()).geometry;
+        let mut g = UiTheme::default().geometry;
         g.control_default = 50.0;
         assert_eq!(height(Size::Default, &g), 50.0);
         assert_eq!(height(Size::Primary, &g), g.control_primary);

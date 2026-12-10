@@ -99,11 +99,10 @@ pub fn paint_marker(ui: &egui::Ui, theme: &UiTheme, tone: Tone, rect: egui::Rect
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
 
     #[test]
     fn recording_and_error_use_danger_ready_uses_accent() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         assert_eq!(colors(Tone::Recording, &p).0, p.danger);
         assert_eq!(colors(Tone::Error, &p), (p.danger, p.danger));
         assert_eq!(colors(Tone::Ready, &p).0, p.accent);

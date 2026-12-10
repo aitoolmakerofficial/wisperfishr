@@ -8,7 +8,7 @@ use eframe::egui;
 
 use crate::core::bus::CommandSender;
 use crate::core::events::{Command, Event};
-use crate::core::types::ThemeColors;
+use crate::core::types::{ColorScheme, ThemeColors};
 
 use super::components::floating_widget::{self, WidgetWindow};
 use super::components::{action_bar, bottom_bar, header, settings_window, transcript};
@@ -22,7 +22,8 @@ pub struct RustyfishApp {
     commands: CommandSender,
     vm: ViewModel,
     theme: UiTheme,
-    /// Overrides the installed theme was built from.
+    /// Scheme and overrides the installed theme was built from.
+    color_scheme: ColorScheme,
     theme_colors: ThemeColors,
     /// The window was checked against the monitor size (once, when the size is known).
     fitted: bool,
@@ -41,10 +42,9 @@ pub fn fit_window(inner: egui::Vec2, monitor: egui::Vec2, min: egui::Vec2) -> Op
 
 impl RustyfishApp {
     pub fn new(ctx: &egui::Context, events: Receiver<Event>, commands: CommandSender) -> Self {
-        let theme_colors = ThemeColors::default();
-        let theme = UiTheme::new(&theme_colors);
+        let theme = UiTheme::default();
         style::install(ctx, &theme);
-        Self { events, commands, vm: ViewModel::default(), theme, theme_colors, fitted: false, widget: WidgetWindow::default() }
+        Self { events, commands, vm: ViewModel::default(), theme, color_scheme: ColorScheme::default(), theme_colors: ThemeColors::default(), fitted: false, widget: WidgetWindow::default() }
     }
 
     /// At 150–200 % display scale the initial size may exceed the screen: shrink and recenter.
@@ -72,14 +72,15 @@ impl RustyfishApp {
         }
     }
 
-    /// Rebuilds the theme only when the user's color overrides change.
+    /// Rebuilds the theme only when the color scheme or the user's color overrides change.
     fn sync_theme(&mut self, ctx: &egui::Context) {
-        let Some(colors) = self.vm.settings.as_ref().map(|s| &s.ui.theme_colors) else {
+        let Some(ui) = self.vm.settings.as_ref().map(|s| &s.ui) else {
             return;
         };
-        if *colors != self.theme_colors {
-            self.theme_colors = colors.clone();
-            self.theme = UiTheme::new(&self.theme_colors);
+        if ui.color_scheme != self.color_scheme || ui.theme_colors != self.theme_colors {
+            self.color_scheme = ui.color_scheme;
+            self.theme_colors = ui.theme_colors.clone();
+            self.theme = UiTheme::new(self.color_scheme, &self.theme_colors);
             style::install(ctx, &self.theme);
         }
     }
@@ -90,6 +91,9 @@ impl eframe::App for RustyfishApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(ev) = self.events.try_recv() {
             self.vm.apply(ev);
+        }
+        if let Some(cmd) = self.vm.take_notes_seen_by_recording() {
+            self.commands.send(cmd);
         }
         self.sync_theme(ctx);
         self.fit_to_monitor(ctx);

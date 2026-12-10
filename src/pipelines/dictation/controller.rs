@@ -13,7 +13,8 @@ use crate::core::bus::EventBus;
 use crate::core::error::CoreError;
 use crate::core::events::{Command, Event};
 use crate::core::interfaces::{PostProcessProvider, SttProvider, VadProvider};
-use crate::core::types::{ActiveDevice, Phrase, Settings};
+use crate::core::paragraphs::Paragrapher;
+use crate::core::types::{ActiveDevice, ParagraphSettings, Phrase, Settings};
 
 use super::devices;
 use super::session::Session;
@@ -83,6 +84,8 @@ struct Controller {
     /// Since when the pipeline has been idle with the STT model loaded.
     idle_since: Instant,
     transcript: String,
+    /// Paragraph rule of the current recording.
+    paragrapher: Paragrapher,
     /// The text the LLM made of `transcript`; shown and copied instead of it.
     processed: Option<String>,
     /// Cancel during a recording: queued segments are skipped, late phrases dropped and the
@@ -155,6 +158,7 @@ pub fn spawn(
         post: None,
         idle_since: Instant::now(),
         transcript: String::new(),
+        paragrapher: Paragrapher::new(&ParagraphSettings::default(), false),
         processed: None,
         cancelled: false,
         discard: Arc::new(AtomicBool::new(false)),
@@ -293,6 +297,7 @@ impl Controller {
         };
         self.processed = None;
         self.cancelled = false;
+        self.paragrapher = Paragrapher::new(&self.settings.ui.paragraphs, !self.transcript.is_empty());
         self.discard.store(false, Ordering::Relaxed);
         match Session::start(capture, parts, recognizer, self.bus.clone()) {
             Ok((session, info)) => {
@@ -345,11 +350,9 @@ impl Controller {
         if self.cancelled {
             return;
         }
-        if !self.transcript.is_empty() {
-            self.transcript.push(' ');
-        }
-        self.transcript.push_str(&p.text);
-        self.bus.publish(Event::PhraseReady(p));
+        let appended = self.paragrapher.append(&self.transcript, &p);
+        self.transcript.push_str(&appended);
+        self.bus.publish(Event::PhraseReady { phrase: p, appended });
     }
 
     fn on_session_ended(&mut self) {

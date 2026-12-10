@@ -15,6 +15,7 @@ pub enum Icon {
     Gear,
     Close,
     ChevronDown,
+    ChevronUp,
     Refresh,
     Wave,
     Check,
@@ -38,7 +39,7 @@ pub enum Icon {
 
 impl Icon {
     #[cfg(test)]
-    pub const ALL: [Icon; 21] = [
+    pub const ALL: [Icon; 22] = [
         Icon::Mic,
         Icon::Stop,
         Icon::Copy,
@@ -46,6 +47,7 @@ impl Icon {
         Icon::Gear,
         Icon::Close,
         Icon::ChevronDown,
+        Icon::ChevronUp,
         Icon::Refresh,
         Icon::Wave,
         Icon::Check,
@@ -160,6 +162,7 @@ fn shapes(g: &Grid, icon: Icon, color: Color32, width: f32) -> Vec<Shape> {
         }
         Icon::Close => vec![line(&[(4.0, 4.0), (12.0, 12.0)]), line(&[(12.0, 4.0), (4.0, 12.0)])],
         Icon::ChevronDown => vec![line(&[(4.0, 6.0), (8.0, 10.0), (12.0, 6.0)])],
+        Icon::ChevronUp => vec![line(&[(4.0, 10.0), (8.0, 6.0), (12.0, 10.0)])],
         Icon::Refresh => {
             let from = -PI / 3.0;
             let to = from + TAU * 0.82;

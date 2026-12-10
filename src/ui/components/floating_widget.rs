@@ -21,6 +21,7 @@ use crate::ui::widgets::state::corner;
 use crate::ui::widgets::status_badge;
 
 use super::header::paint_mark;
+use super::whats_new;
 use super::transcript::status_line;
 
 /// How long the widget must stay in place before its position is saved.
@@ -156,7 +157,11 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
         let mark_fill = if mark_resp.hovered() { p.surface_hover } else { p.accent_soft };
         ui.painter().rect(mark, corner(g.radius_control), mark_fill, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
         paint_mark(ui, mark, vm, theme);
-        if mark_resp.clicked() {
+        let notes = !vm.unseen_notes().is_empty() && whats_new::badge(ui, mark, theme, s, "widget_notes_badge").clicked();
+        if notes {
+            vm.release_notes.open = true;
+        }
+        if mark_resp.clicked() || notes {
             ui.ctx().send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(false));
             ui.ctx().send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
         }

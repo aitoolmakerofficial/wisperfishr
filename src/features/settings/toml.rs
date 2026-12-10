@@ -14,7 +14,7 @@ use crate::core::error::CoreError;
 use crate::core::types::{
     CaptureSettings, ClipboardSettings, HotkeySettings, LlmSettings, LoggingSettings,
     ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
-    UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
+    ColorScheme, ParagraphMode, ParagraphSettings, UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
 };
 
 const VERSION: u32 = 2;
@@ -125,6 +125,8 @@ struct FileV2 {
     version: u32,
     #[serde(skip_serializing_if = "String::is_empty")]
     created_with: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    last_seen_version: String,
     expected_language: String,
     /// Read under its first name too (written for a few hours on 2026-11-22).
     #[serde(alias = "favorite_languages")]
@@ -139,9 +141,21 @@ struct UiV2 {
     clear_on_start: bool,
     background_art: bool,
     language: String,
+    color_scheme: String,
     theme_file: PathBuf,
     /// `[ui.widget]`; a table, so it stays after the plain values.
     widget: WidgetV2,
+    paragraphs: ParagraphsV2,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct ParagraphsV2 {
+    enabled: bool,
+    mode: String,
+    pause_secs: f32,
+    sentences: u32,
+    words: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -268,13 +282,22 @@ impl From<&Settings> for FileV2 {
         Self {
             version: VERSION,
             created_with: s.created_with.clone(),
+            last_seen_version: s.last_seen_version.clone(),
             expected_language: s.expected_language.clone(),
             selected_languages: s.selected_languages.clone(),
             ui: UiV2 {
                 clear_on_start: s.ui.clear_on_start,
                 background_art: s.ui.background_art,
                 language: s.ui.language.clone(),
+                color_scheme: s.ui.color_scheme.code().to_owned(),
                 theme_file: s.ui.theme_file.clone(),
+                paragraphs: ParagraphsV2 {
+                    enabled: s.ui.paragraphs.enabled,
+                    mode: s.ui.paragraphs.mode.code().to_owned(),
+                    pause_secs: s.ui.paragraphs.pause_secs,
+                    sentences: s.ui.paragraphs.sentences,
+                    words: s.ui.paragraphs.words,
+                },
                 widget: WidgetV2 {
                     enabled: s.ui.widget.enabled,
                     always_on_top: s.ui.widget.always_on_top,
@@ -336,12 +359,22 @@ impl From<FileV2> for Settings {
         let x = f.features;
         Settings {
             created_with: f.created_with,
+            last_seen_version: f.last_seen_version,
             expected_language: f.expected_language,
             selected_languages: f.selected_languages,
             ui: UiSettings {
                 clear_on_start: f.ui.clear_on_start,
                 background_art: f.ui.background_art,
                 language: f.ui.language,
+                color_scheme: ColorScheme::from_code(&f.ui.color_scheme),
+                paragraphs: ParagraphSettings {
+                    enabled: f.ui.paragraphs.enabled,
+                    mode: ParagraphMode::from_code(&f.ui.paragraphs.mode),
+                    pause_secs: f.ui.paragraphs.pause_secs,
+                    sentences: f.ui.paragraphs.sentences,
+                    words: f.ui.paragraphs.words,
+                }
+                .clamped(),
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
                 widget: WidgetSettings {
@@ -412,6 +445,7 @@ default_from_settings! {
     FileV2 => |f| f;
     UiV2 => |f| f.ui;
     WidgetV2 => |f| f.ui.widget;
+    ParagraphsV2 => |f| f.ui.paragraphs;
     FeaturesV2 => |f| f.features;
     CaptureV2 => |f| f.features.capture;
     SttV2 => |f| f.features.stt;
@@ -527,6 +561,8 @@ min_silence_duration = 1.0
         s.selected_languages = vec!["de".into(), "uk".into()];
         s.capture.favorite_device = "Микрофон (USB Audio)".into();
         s.ui.background_art = false;
+        s.ui.color_scheme = ColorScheme::Contrast;
+        s.ui.paragraphs = ParagraphSettings { enabled: true, mode: ParagraphMode::Words, pause_secs: 2.5, sentences: 4, words: 80 };
         s.ui.widget = WidgetSettings { enabled: true, always_on_top: false, position: Some([120.0, -40.5]) };
         s.models.root = PathBuf::from("M:/models");
         s.models.languages.insert("ru".into(), "qwen3".into());
@@ -535,6 +571,23 @@ min_silence_duration = 1.0
         assert!(!text.contains("model_dir") && !text.contains("stt_files"));
         assert!(text.contains("selected_languages"));
         assert_eq!(parse(&text).unwrap(), (s, Format::V2));
+    }
+
+    #[test]
+    fn unknown_color_scheme_falls_back_to_amber() {
+        let text = to_toml(&Settings::default()).unwrap().replace("color_scheme = \"amber\"", "color_scheme = \"nope\"");
+        assert!(text.contains("\"nope\""));
+        assert_eq!(parse(&text).unwrap().0.ui.color_scheme, ColorScheme::Amber);
+    }
+
+    #[test]
+    fn last_seen_version_is_kept_and_omitted_when_empty() {
+        assert!(!to_toml(&Settings::default()).unwrap().contains("last_seen_version"));
+        let mut s = Settings::default();
+        s.last_seen_version = "2.1.0".into();
+        let text = to_toml(&s).unwrap();
+        assert!(text.contains("last_seen_version = \"2.1.0\""));
+        assert_eq!(from_toml(&text).unwrap().last_seen_version, "2.1.0");
     }
 
     #[test]

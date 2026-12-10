@@ -13,16 +13,16 @@ use crate::core::version;
 use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
-use crate::core::types::{ActiveDevice, DeviceSource, FileCheck};
+use crate::core::types::{ActiveDevice, ColorScheme, DeviceSource, FileCheck, ParagraphMode, ParagraphSettings};
 use crate::core::llm_profiles as profiles;
-use crate::ui::theme::{style, UiTheme};
-use crate::ui::components::download_indicator;
+use crate::ui::theme::{palette, style, UiTheme};
+use crate::ui::components::{download_indicator, whats_new};
 use crate::ui::view_model::{CatalogFilter, DownloadState, ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::button::{Button, Kind, Size};
 use crate::ui::widgets::status_badge::{self, Tone};
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
-use crate::ui::widgets::{choice_chip, frame, nav_item, select, text_input, toggle};
+use crate::ui::widgets::{choice_chip, frame, nav_item, number_input, select, text_input, toggle};
 
 const SEPARATOR_SPACING: f32 = 6.0;
 
@@ -76,10 +76,10 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     let settings_theme = theme.for_settings();
     let theme = &settings_theme;
     let (sp, g) = (&theme.spacing, &theme.geometry);
-    // Shrink to fit small windows; the card adds its own margin around the content.
+    // Full window height; the width shrinks to fit small windows. The card adds its own margin.
     let screen = ctx.content_rect().size();
     let room = |v: f32| (v - 2.0 * (sp.xl + sp.lg)).max(0.0);
-    let size = egui::vec2(g.settings_width.min(room(screen.x)), g.settings_height.min(room(screen.y)));
+    let size = egui::vec2(g.settings_width.min(room(screen.x)), room(screen.y));
 
     let modal = egui::Modal::new(egui::Id::unique("settings_window"))
         .frame(frame::card(theme))
@@ -87,6 +87,18 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     if modal.inner || modal.should_close() {
         vm.settings_window = None;
         vm.model_card = None;
+        vm.release_notes.history = false;
+        return;
+    }
+
+    if vm.release_notes.history {
+        let history_size = size - egui::vec2(sp.xxl, sp.xxl);
+        let surface = egui::Modal::new(egui::Id::unique("release_notes_history"))
+            .frame(frame::card(theme))
+            .show(ctx, |ui| history_surface(ui, vm, theme, s, history_size));
+        if surface.inner || surface.should_close() {
+            vm.release_notes.history = false;
+        }
         return;
     }
 
@@ -119,6 +131,35 @@ fn header(ui: &mut egui::Ui, theme: &UiTheme, title: &str, subtitle: &str, close
         });
     });
     clicked
+}
+
+/// The release notes of every version, like the model card; returns true to close it.
+fn history_surface(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, size: egui::Vec2) -> bool {
+    let (sp, g, t) = (&theme.spacing, &theme.geometry, &theme.typography);
+    let ss = &s.settings_window;
+    ui.set_min_size(size);
+    ui.set_max_size(size);
+    style::apply_typography(ui.style_mut(), t);
+    let mut close = header(ui, theme, s.updates_all, s.updates_history_desc, ss.close);
+    ui.separator();
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        frame::footer_row(ui, g.control_default, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close |= Button::new(Kind::Primary, ss.close).show(ui, theme).clicked();
+            });
+        });
+        ui.add_space(sp.xs);
+        ui.separator();
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            let mut area = egui::ScrollArea::vertical().id_salt("release_notes_history").auto_shrink([false, false]);
+            if std::mem::take(&mut vm.release_notes.history_fresh) {
+                area = area.vertical_scroll_offset(0.0);
+            }
+            let history = vm.notes_history();
+            area.show(ui, |ui| whats_new::notes(ui, theme, s, &history));
+        });
+    });
+    close
 }
 
 /// The model card surface; returns true to close it.
@@ -227,7 +268,7 @@ fn body(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings, sec
                         SettingsSection::Hotkeys => hotkeys(ui, vm, theme, s, out),
                         SettingsSection::Widget => widget(ui, vm, theme, ss, out),
                         SettingsSection::Advanced => advanced(ui, vm, theme, ss, out),
-                        SettingsSection::About => about(ui, theme, ss),
+                        SettingsSection::About => about(ui, vm, theme, s),
                     }
                 });
         });
@@ -294,6 +335,21 @@ fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStri
             out.extend(vm.change_settings(|s| s.ui.clear_on_start = clear));
         }
     });
+    let mut scheme = st.ui.color_scheme;
+    let schemes: Vec<_> = ColorScheme::ALL
+        .into_iter()
+        .zip(ss.color_schemes)
+        .map(|(sc, name)| {
+            let p = palette(sc);
+            (sc, name.to_owned(), [p.window, p.accent])
+        })
+        .collect();
+    row(ui, theme, ss.color_scheme, ss.color_scheme_desc, |ui| {
+        if select::show_swatched(ui, theme, "color_scheme", &mut scheme, &schemes, theme.geometry.select_width).changed() {
+            out.extend(vm.change_settings(|s| s.ui.color_scheme = scheme));
+        }
+    });
+    paragraphs(ui, vm, theme, ss, out);
     let mut art = st.ui.background_art;
     row(ui, theme, ss.background_art, ss.background_art_desc, |ui| {
         if toggle::switch(ui, theme, &mut art, ss.background_art, true).changed() {
@@ -316,6 +372,53 @@ fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStri
         if toggle::show(ui, theme, &mut error, ss.sound_on_error, cues.enabled).changed() {
             out.extend(vm.change_settings(|s| s.sound_cues.on_error = error));
         }
+    });
+}
+
+/// The toggle, then the mode and its parameter, always laid out and disabled while off.
+fn paragraphs(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStrings, out: &mut Vec<Command>) {
+    let Some(st) = vm.settings.as_ref() else { return };
+    let par = &st.ui.paragraphs;
+    let mut enabled = par.enabled;
+    row(ui, theme, ss.paragraphs, ss.paragraphs_desc, |ui| {
+        if toggle::switch(ui, theme, &mut enabled, ss.paragraphs, true).changed() {
+            out.extend(vm.change_settings(|s| s.ui.paragraphs.enabled = enabled));
+        }
+    });
+    let width = theme.geometry.select_width;
+    ui.indent("paragraphs", |ui| {
+        ui.add_enabled_ui(par.enabled, |ui| {
+            let modes: Vec<_> = ParagraphMode::ALL.into_iter().zip(ss.paragraph_modes).map(|(m, n)| (m, n.to_owned())).collect();
+            let mut mode = par.mode;
+            let label = modes.iter().find(|(m, _)| *m == mode).map_or(String::new(), |(_, n)| n.clone());
+            row(ui, theme, ss.paragraph_mode, "", |ui| {
+                if select::show(ui, theme, "paragraph_mode", &mut mode, &modes, &label, width).changed() {
+                    out.extend(vm.change_settings(|s| s.ui.paragraphs.mode = mode));
+                }
+            });
+            let index = ParagraphMode::ALL.iter().position(|m| *m == par.mode).unwrap_or(0);
+            let (lo, hi) = match par.mode {
+                ParagraphMode::Pauses => ParagraphSettings::PAUSE_SECS,
+                ParagraphMode::Sentences => (ParagraphSettings::SENTENCES.0 as f32, ParagraphSettings::SENTENCES.1 as f32),
+                ParagraphMode::Words => (ParagraphSettings::WORDS.0 as f32, ParagraphSettings::WORDS.1 as f32),
+            };
+            let (mut value, step, decimals) = match par.mode {
+                ParagraphMode::Pauses => (par.pause_secs as f64, 0.5, 1),
+                ParagraphMode::Sentences => (par.sentences as f64, 1.0, 0),
+                ParagraphMode::Words => (par.words as f64, 10.0, 0),
+            };
+            let spec = number_input::Spec { min: lo as f64, max: hi as f64, step, decimals };
+            let mode = par.mode;
+            row(ui, theme, ss.paragraph_params[index], "", |ui| {
+                if number_input::show(ui, theme, mode.code(), &mut value, &spec, width) {
+                    out.extend(vm.change_settings(|s| match mode {
+                        ParagraphMode::Pauses => s.ui.paragraphs.pause_secs = value as f32,
+                        ParagraphMode::Sentences => s.ui.paragraphs.sentences = value as u32,
+                        ParagraphMode::Words => s.ui.paragraphs.words = value as u32,
+                    }));
+                }
+            });
+        });
     });
 }
 
@@ -980,10 +1083,17 @@ fn advanced(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStr
     });
 }
 
-fn about(ui: &mut egui::Ui, theme: &UiTheme, ss: &SettingsStrings) {
+fn about(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings) {
     let (p, t, sp) = (&theme.palette, &theme.typography, &theme.spacing);
+    let ss = &s.settings_window;
     ui.label(RichText::new(info::PRODUCT_NAME).size(t.heading).color(p.text).strong());
-    ui.label(RichText::new(format!("{} {}", ss.about_version, version::RELEASE)).size(t.caption).color(p.muted));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("{} {}", ss.about_version, version::RELEASE)).size(t.caption).color(p.muted));
+        if ui.link(RichText::new(s.updates_all).size(t.caption)).clicked() {
+            vm.release_notes.history = true;
+            vm.release_notes.history_fresh = true;
+        }
+    });
     ui.add_space(sp.xs);
     ui.label(RichText::new(ss.about_description).size(t.body).color(p.text));
     ui.add_space(sp.md);
@@ -1005,12 +1115,11 @@ fn about(ui: &mut egui::Ui, theme: &UiTheme, ss: &SettingsStrings) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
 
     fn overflow(size: egui::Vec2, lang: Lang) -> f32 {
         let ctx = egui::Context::default();
-        let theme = UiTheme::new(&ThemeColors::default()).for_settings();
+        let theme = UiTheme::default().for_settings();
         style::install(&ctx, &theme);
         let s = lang.strings();
         let mut vm = ViewModel::default();
@@ -1036,11 +1145,11 @@ mod tests {
 
     #[test]
     fn footer_stays_inside_the_window() {
-        let theme = UiTheme::new(&ThemeColors::default());
+        let theme = UiTheme::default();
         let (g, sp) = (theme.geometry, theme.spacing);
         let room = |v: f32| v - 2.0 * (sp.xl + sp.lg);
         let smallest = egui::vec2(room(g.window_min_width), room(g.window_min_height));
-        for size in [egui::vec2(g.settings_width, g.settings_height), smallest] {
+        for size in [egui::vec2(g.settings_width, room(g.window_min_height)), egui::vec2(g.settings_width, 1200.0), smallest] {
             for lang in Lang::ALL {
                 let over = overflow(size, lang);
                 assert!(over <= 0.5, "{over} pt over the window at {size:?} ({lang:?})");
@@ -1051,7 +1160,7 @@ mod tests {
     #[test]
     fn section_titles_fit_the_sidebar() {
         let ctx = egui::Context::default();
-        let theme = UiTheme::new(&ThemeColors::default()).for_settings();
+        let theme = UiTheme::default().for_settings();
         style::install(&ctx, &theme);
         let (g, sp) = (theme.geometry, theme.spacing);
         let smallest = g.window_min_width - 2.0 * (sp.xl + sp.lg);

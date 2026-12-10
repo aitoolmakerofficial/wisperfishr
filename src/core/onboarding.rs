@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use super::catalog;
+use super::{catalog, whats_new};
 use super::error::CoreError;
 use super::types::{FolderReport, ModelStatus, Settings};
 
@@ -146,6 +146,7 @@ pub fn interface_language(system: Option<&str>) -> String {
 pub fn finished_settings(state: &OnboardingState, created_with: &str) -> Settings {
     let mut s = Settings::default();
     s.created_with = created_with.to_owned();
+    s.last_seen_version = whats_new::seen_mark(created_with);
     s.ui.language = state.language.clone();
     let speech = if catalog::default_model().recognizes(&state.language) { state.language.clone() } else { "en".into() };
     s.selected_languages = vec![speech.clone()];
@@ -208,6 +209,7 @@ mod tests {
     fn finished_settings_use_the_choices_and_defaults() {
         let s = finished_settings(&state("de"), "1.7.0");
         assert_eq!(s.created_with, "1.7.0");
+        assert_eq!(s.last_seen_version, whats_new::seen_mark("1.7.0"));
         assert_eq!(s.ui.language, "de");
         assert_eq!(s.expected_language, "de");
         assert_eq!(s.selected_languages, vec!["de".to_owned(), "en".to_owned()]);

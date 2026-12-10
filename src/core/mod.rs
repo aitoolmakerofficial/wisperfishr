@@ -12,5 +12,7 @@ pub mod interfaces;
 pub mod level;
 pub mod llm_profiles;
 pub mod onboarding;
+pub mod paragraphs;
 pub mod types;
 pub mod version;
+pub mod whats_new;

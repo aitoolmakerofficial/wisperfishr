@@ -14,11 +14,12 @@ pub struct IconButton {
     kind: Kind,
     enabled: bool,
     size: Size,
+    icon_scale: f32,
 }
 
 impl IconButton {
     pub fn new(icon: Icon, label: impl Into<String>) -> Self {
-        Self { icon, label: label.into(), kind: Kind::Ghost, enabled: true, size: Size::Small }
+        Self { icon, label: label.into(), kind: Kind::Ghost, enabled: true, size: Size::Small, icon_scale: 1.0 }
     }
 
     pub fn kind(mut self, kind: Kind) -> Self {
@@ -28,6 +29,12 @@ impl IconButton {
 
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Icon size relative to the theme's icon size.
+    pub fn icon_scale(mut self, k: f32) -> Self {
+        self.icon_scale = k;
         self
     }
 
@@ -53,8 +60,9 @@ impl IconButton {
                 Stroke::new(g.stroke, c.stroke),
                 StrokeKind::Inside,
             );
-            let icon_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(g.icon, g.icon));
-            icons::paint(ui.painter(), icon_rect, self.icon, c.content, g.icon_stroke);
+            let side = g.icon * self.icon_scale;
+            let icon_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(side, side));
+            icons::paint(ui.painter(), icon_rect, self.icon, c.content, g.icon_stroke * self.icon_scale.sqrt());
             focus_ring(ui, theme, &response, rect, g.radius_control);
         }
         response.on_hover_text(self.label.clone()).on_disabled_hover_text(self.label)

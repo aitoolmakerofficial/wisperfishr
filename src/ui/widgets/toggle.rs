@@ -78,11 +78,10 @@ fn paint(ui: &mut egui::Ui, theme: &UiTheme, on: &mut bool, label: &str, visible
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
 
     #[test]
     fn on_uses_accent_off_does_not() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         let on = colors(true, Interaction::Idle, &p);
         let off = colors(false, Interaction::Idle, &p);
         assert_eq!(on.knob, p.accent);
@@ -92,7 +91,7 @@ mod tests {
 
     #[test]
     fn disabled_keeps_on_and_off_distinguishable() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         assert_ne!(
             colors(true, Interaction::Disabled, &p).knob,
             colors(false, Interaction::Disabled, &p).knob

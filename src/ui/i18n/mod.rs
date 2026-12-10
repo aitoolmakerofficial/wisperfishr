@@ -116,6 +116,14 @@ pub struct Strings {
     pub empty_processing_body: &'static str,
     pub widget_title: &'static str,
     pub widget_open_main: &'static str,
+    /// Release notes: overlay title, version caption prefix, close button, badge hover,
+    /// the About link and the subtitle of the history.
+    pub updates_title: &'static str,
+    pub updates_version: &'static str,
+    pub updates_ok: &'static str,
+    pub updates_badge: &'static str,
+    pub updates_all: &'static str,
+    pub updates_history_desc: &'static str,
     /// Prefix of the active microphone in the status hint.
     pub microphone: &'static str,
 
@@ -286,6 +294,17 @@ pub struct SettingsStrings {
     pub clear_on_start_desc: &'static str,
     pub background_art: &'static str,
     pub background_art_desc: &'static str,
+    pub color_scheme: &'static str,
+    pub color_scheme_desc: &'static str,
+    /// Names in `ColorScheme::ALL` order.
+    pub color_schemes: [&'static str; 5],
+    pub paragraphs: &'static str,
+    pub paragraphs_desc: &'static str,
+    pub paragraph_mode: &'static str,
+    /// Names in `ParagraphMode::ALL` order.
+    pub paragraph_modes: [&'static str; 3],
+    /// Parameter labels in `ParagraphMode::ALL` order.
+    pub paragraph_params: [&'static str; 3],
     pub sounds: &'static str,
     pub sounds_desc: &'static str,
     pub sound_on_copied: &'static str,

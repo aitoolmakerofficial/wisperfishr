@@ -2,7 +2,8 @@
 # [ui] theme_file in config.toml). Read at startup.
 #
 # Only colors can be overridden; sizes are fixed in code. Uncomment a role to change it,
-# every role you leave out keeps the amber default shown here. Colors are "#rrggbb".
+# every role you leave out keeps the color of the chosen scheme ([ui] color_scheme); the
+# values shown here are the Amber scheme. Colors are "#rrggbb".
 # If you change only `accent` (or `danger`), its hover/soft/border companions are derived
 # automatically; set them explicitly to override the derivation.
 # An unknown role or a malformed color is reported in the window; the default is used.

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::core::error::{CoreError, HotkeyState};
 use crate::core::events::{Command, Event};
-use crate::core::catalog;
+use crate::core::{catalog, version, whats_new};
 use crate::core::types::{rtf, ActiveDevice, CaptureInfo, DownloadJob, FileCheck, MetricsSnapshot, ModelStatus, Settings};
 use crate::ui::components::download_indicator::DownloadProgress;
 
@@ -155,6 +155,7 @@ pub struct ViewModel {
     pub checks: std::collections::HashMap<String, Vec<(String, FileCheck)>>,
     /// The widget button was double-clicked: bring the widget back to the main window.
     pub widget_reset: bool,
+    pub release_notes: ReleaseNotesUi,
 
     pub metrics: MetricsSnapshot,
     last_error: Option<CoreError>,
@@ -166,6 +167,17 @@ pub struct ViewModel {
     recording_since: Option<Instant>,
     /// Length of the last recording, shown after it stops.
     recorded: Duration,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ReleaseNotesUi {
+    /// The overlay over the transcript.
+    pub open: bool,
+    /// The history modal over the settings window, and whether it starts at its top.
+    pub history: bool,
+    pub history_fresh: bool,
+    checked: bool,
+    seen_by_recording: bool,
 }
 
 impl Default for ViewModel {
@@ -192,6 +204,7 @@ impl Default for ViewModel {
             verifying: None,
             checks: std::collections::HashMap::new(),
             widget_reset: false,
+            release_notes: ReleaseNotesUi::default(),
             metrics: MetricsSnapshot::default(),
             last_error: None,
             notice: None,
@@ -292,6 +305,30 @@ impl ViewModel {
         }
     }
 
+    fn ui_language(&self) -> &str {
+        self.settings.as_ref().map_or("", |s| s.ui.language.as_str())
+    }
+
+    /// Release notes the user has not seen; empty until the settings arrive.
+    pub fn unseen_notes(&self) -> Vec<whats_new::ReleaseNotes> {
+        self.settings.as_ref().map_or_else(Vec::new, |s| whats_new::unseen(&s.last_seen_version, &s.ui.language))
+    }
+
+    pub fn notes_history(&self) -> Vec<whats_new::ReleaseNotes> {
+        whats_new::history(self.ui_language())
+    }
+
+    /// Closes the overlay and stores the notes as seen.
+    pub fn mark_notes_seen(&mut self) -> Option<Command> {
+        self.release_notes.open = false;
+        self.change_settings(|s| s.last_seen_version = whats_new::seen_mark(version::RELEASE))
+    }
+
+    /// The store command owed after a recording closed the notes.
+    pub fn take_notes_seen_by_recording(&mut self) -> Option<Command> {
+        std::mem::take(&mut self.release_notes.seen_by_recording).then(|| self.mark_notes_seen()).flatten()
+    }
+
     /// A settings change goes through the controller (Art. 7.2).
     pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Option<Command> {
         let mut s = self.settings.clone()?;
@@ -356,6 +393,9 @@ impl ViewModel {
                     llm_model: s.llm.model.clone(),
                 };
                 self.settings = Some(s);
+                if !std::mem::replace(&mut self.release_notes.checked, true) {
+                    self.release_notes.open = !self.unseen_notes().is_empty();
+                }
             }
             Event::Devices { names, active } => {
                 self.devices = names;
@@ -367,6 +407,10 @@ impl ViewModel {
                     self.transcript = original;
                 }
                 self.session = SessionState::Recording(info);
+                if !self.unseen_notes().is_empty() {
+                    self.release_notes.open = false;
+                    self.release_notes.seen_by_recording = true;
+                }
                 self.last_error = None;
                 self.levels.clear();
                 self.recording_since = Some(now);
@@ -378,11 +422,8 @@ impl ViewModel {
                 self.levels.drain(..excess);
             }
             Event::SpeechActive(_) => {}
-            Event::PhraseReady(p) => {
-                if !self.transcript.is_empty() {
-                    self.transcript.push(' ');
-                }
-                self.transcript.push_str(&p.text);
+            Event::PhraseReady { phrase: p, appended } => {
+                self.transcript.push_str(&appended);
                 self.audio_secs += p.audio_secs;
                 self.decode_secs += p.decode_secs;
                 self.last_rtf = Some(p.rtf());
@@ -445,7 +486,8 @@ mod tests {
     use crate::core::types::{DownloadStage, Phrase};
 
     fn phrase(t: &str) -> Event {
-        Event::PhraseReady(Phrase { text: t.into(), audio_secs: 2.0, decode_secs: 0.5 })
+        let text = t.to_owned();
+        Event::PhraseReady { phrase: Phrase { text: text.clone(), audio_secs: 2.0, decode_secs: 0.5, pause_before_secs: 0.0 }, appended: text }
     }
 
     fn info() -> CaptureInfo {
@@ -464,7 +506,7 @@ mod tests {
         vm.apply(Event::SessionStarted(info()));
         assert!(vm.recording());
         vm.apply(phrase("hello"));
-        vm.apply(phrase("world"));
+        vm.apply(phrase(" world"));
         assert_eq!(vm.transcript, "hello world");
         assert_eq!(vm.rtf_total(), Some(0.25));
         vm.apply(Event::SessionFinishing);
@@ -603,6 +645,41 @@ mod tests {
         assert_eq!(vm.levels.last(), Some(&((LEVEL_HISTORY + 9) as f32 / 100.0)));
         vm.apply(Event::SessionStarted(info()));
         assert!(vm.levels.is_empty());
+    }
+
+    #[test]
+    fn release_notes_open_once_for_an_old_config_and_store_the_seen_mark() {
+        let mut vm = ViewModel::default();
+        vm.apply(Event::SettingsChanged(Settings::default()));
+        assert_eq!(vm.release_notes.open, !whats_new::history("en").is_empty());
+        let mark = whats_new::seen_mark(version::RELEASE);
+        assert!(matches!(vm.mark_notes_seen(), Some(Command::ApplySettings(s)) if s.last_seen_version == mark));
+        assert!(!vm.release_notes.open);
+    }
+
+    #[test]
+    fn release_notes_stay_closed_when_seen() {
+        let mut vm = ViewModel::default();
+        let mut s = Settings::default();
+        s.last_seen_version = whats_new::seen_mark(version::RELEASE);
+        vm.apply(Event::SettingsChanged(s));
+        assert!(!vm.release_notes.open);
+        assert!(vm.unseen_notes().is_empty());
+        vm.apply(Event::SessionStarted(info()));
+        assert!(vm.take_notes_seen_by_recording().is_none());
+    }
+
+    #[test]
+    fn recording_closes_release_notes_and_marks_them_seen() {
+        let mut vm = ViewModel::default();
+        vm.apply(Event::SettingsChanged(Settings::default()));
+        if vm.unseen_notes().is_empty() {
+            return;
+        }
+        vm.apply(Event::SessionStarted(info()));
+        assert!(!vm.release_notes.open);
+        assert!(matches!(vm.take_notes_seen_by_recording(), Some(Command::ApplySettings(_))));
+        assert!(vm.take_notes_seen_by_recording().is_none());
     }
 
     #[test]

@@ -7,7 +7,8 @@
   .\scripts\release.ps1 -Bump resume -OutDir ..\..\dist
 
 .NOTES
-  Requires: clean git tree, cargo in PATH, SHERPA_ONNX_LIB_DIR set (offline build).
+  Requires: clean git tree, cargo in PATH, SHERPA_ONNX_LIB_DIR set (offline build); a minor or
+  major release also needs whats-new\<version>.<lang>.md for every interface language.
   Steps: bump Cargo.toml -> build + test -> CHANGELOG "Unreleased" becomes the version ->
   commit "release: vX.Y.Z" -> annotated tag vX.Y.Z -> rebuild (embeds the clean version) ->
   copy exe to OutDir as WhisperFish-R-X.Y.Z-win-x64.exe.
@@ -109,6 +110,10 @@ if ($Bump -eq 'resume') {
 } else {
     if ($existingTag) { throw "tag $tag already exists" }
     if ($changelog -notmatch '(?m)^## \[Unreleased\]') { throw 'CHANGELOG.md has no "## [Unreleased]" section' }
+    if ($Bump -in 'minor', 'major') {
+        $missing = @('ru', 'en', 'de', 'el', 'sk') | Where-Object { -not (Test-Path (Join-Path $repo "whats-new\$new.$_.md")) }
+        if ($missing.Count) { throw "Release notes missing: whats-new\$new.<lang>.md for $($missing -join ', ') (patch releases may skip them)" }
+    }
     Write-Host "release $($m.Groups[1].Value).$($m.Groups[2].Value).$($m.Groups[3].Value) -> $new"
 
 # Bump (first occurrence only = [package] version). Keep the file's bytes otherwise intact.

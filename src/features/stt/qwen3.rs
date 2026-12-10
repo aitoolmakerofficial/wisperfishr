@@ -59,6 +59,7 @@ impl SttProvider for Qwen3Provider {
             text,
             audio_secs: segment.duration_secs(),
             decode_secs: t.elapsed().as_secs_f32(),
+            pause_before_secs: segment.pause_before_secs,
         })
     }
 }

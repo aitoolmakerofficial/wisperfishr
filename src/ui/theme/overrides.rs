@@ -84,7 +84,7 @@ fn slot<'a>(p: &'a mut Palette, role: &str) -> Option<&'a mut Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::THEME_COLOR_ROLES;
+    use crate::core::types::{ColorScheme, THEME_COLOR_ROLES};
     use crate::ui::theme::UiTheme;
 
     fn overrides(pairs: &[(&str, &str)]) -> ThemeColors {
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn every_core_role_has_a_palette_slot() {
-        let mut p = UiTheme::new(&ThemeColors::default()).palette;
+        let mut p = UiTheme::default().palette;
         for role in THEME_COLOR_ROLES {
             assert!(slot(&mut p, role).is_some(), "{role}");
         }
@@ -106,8 +106,8 @@ mod tests {
 
     #[test]
     fn partial_override_keeps_the_rest_of_the_default() {
-        let amber = UiTheme::new(&ThemeColors::default());
-        let t = UiTheme::new(&overrides(&[("text", "#ffffff")]));
+        let amber = UiTheme::default();
+        let t = UiTheme::new(ColorScheme::Amber, &overrides(&[("text", "#ffffff")]));
         assert_eq!(t.palette.text, Color32::WHITE);
         assert_eq!(Palette { text: amber.palette.text, ..t.palette }, amber.palette);
         assert_eq!(t.geometry, amber.geometry);
@@ -115,8 +115,8 @@ mod tests {
 
     #[test]
     fn accent_override_derives_companion_roles() {
-        let amber = UiTheme::new(&ThemeColors::default()).palette;
-        let p = UiTheme::new(&overrides(&[("accent", "#4fc3f7")])).palette;
+        let amber = UiTheme::default().palette;
+        let p = UiTheme::new(ColorScheme::Amber, &overrides(&[("accent", "#4fc3f7")])).palette;
         assert_eq!(p.accent, Color32::from_rgb(0x4f, 0xc3, 0xf7));
         assert_ne!(p.accent_hover, amber.accent_hover);
         assert_ne!(p.accent_soft, amber.accent_soft);
@@ -125,14 +125,14 @@ mod tests {
         assert!(p.accent_soft.b() > p.window.b() && p.accent_soft.b() < p.accent.b());
 
         // Explicit companions win over derivation.
-        let p = UiTheme::new(&overrides(&[("accent", "#4fc3f7"), ("accent-hover", "#000000")])).palette;
+        let p = UiTheme::new(ColorScheme::Amber, &overrides(&[("accent", "#4fc3f7"), ("accent-hover", "#000000")])).palette;
         assert_eq!(p.accent_hover, Color32::BLACK);
     }
 
     #[test]
     fn danger_override_derives_companion_roles() {
-        let amber = UiTheme::new(&ThemeColors::default()).palette;
-        let p = UiTheme::new(&overrides(&[("danger", "#ff00ff")])).palette;
+        let amber = UiTheme::default().palette;
+        let p = UiTheme::new(ColorScheme::Amber, &overrides(&[("danger", "#ff00ff")])).palette;
         assert_ne!(p.danger_border, amber.danger_border);
         assert_ne!(p.danger_soft, amber.danger_soft);
     }
