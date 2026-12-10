@@ -104,6 +104,8 @@ pub struct Strings {
     // Action bar
     pub record_start: &'static str,
     pub record_stop: &'static str,
+    pub llm_enable: &'static str,
+    pub llm_disable: &'static str,
     pub speech_language: &'static str,
     pub widget_show: &'static str,
     pub widget_hide: &'static str,
@@ -384,6 +386,8 @@ pub struct SettingsStrings {
     pub postprocessing_desc: &'static str,
     pub llm_enabled: &'static str,
     pub llm_enabled_desc: &'static str,
+    pub llm_show_button: &'static str,
+    pub llm_show_button_desc: &'static str,
     pub llm_profile: &'static str,
     pub llm_profile_desc: &'static str,
     pub profile_for_human: &'static str,

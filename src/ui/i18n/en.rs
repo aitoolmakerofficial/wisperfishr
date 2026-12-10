@@ -9,6 +9,8 @@ pub static STRINGS: Strings = Strings {
 
     record_start: "Start recording",
     record_stop: "Stop recording",
+    llm_enable: "Enable LLM post-processing",
+    llm_disable: "Disable LLM post-processing",
     speech_language: "Speech language (for reference; detected automatically)",
     microphone: "Microphone",
     widget_show: "Show widget",
@@ -221,6 +223,8 @@ pub static STRINGS: Strings = Strings {
         postprocessing_desc: "Rewrite the whole transcript with a language model after Stop. The text is sent only to the server set here.",
         llm_enabled: "LLM processing",
         llm_enabled_desc: "After Stop, the selected profile rewrites the transcript.",
+        llm_show_button: "Button on the main screen",
+        llm_show_button_desc: "Show the button that turns LLM processing on and off next to the level meter.",
         llm_profile: "Profile",
         llm_profile_desc: "How the text is rewritten. Built-in profiles cannot be changed.",
         profile_for_human: "For a human",

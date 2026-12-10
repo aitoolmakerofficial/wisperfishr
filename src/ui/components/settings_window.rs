@@ -855,6 +855,13 @@ fn postprocessing(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, ss: &S
         }
     });
 
+    let mut show_button = llm.show_button;
+    row(ui, theme, ss.llm_show_button, ss.llm_show_button_desc, |ui| {
+        if toggle::switch(ui, theme, &mut show_button, ss.llm_show_button, true).changed() {
+            out.extend(vm.change_settings(|s| s.llm.show_button = show_button));
+        }
+    });
+
     let options: Vec<(String, String)> = profiles::BUILTIN
         .iter()
         .map(|p| (p.id.to_owned(), profile_name(p.id, ss).to_owned()))
