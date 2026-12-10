@@ -41,11 +41,10 @@ pub fn show(ui: &mut egui::Ui, theme: &UiTheme, icon: Icon, label: &str, selecte
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
 
     #[test]
     fn selected_stands_out() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         let on = colors(true, Interaction::Idle, &p);
         let off = colors(false, Interaction::Idle, &p);
         assert_eq!(on.fill, p.accent_soft);

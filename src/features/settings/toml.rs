@@ -14,7 +14,7 @@ use crate::core::error::CoreError;
 use crate::core::types::{
     CaptureSettings, ClipboardSettings, HotkeySettings, LlmSettings, LoggingSettings,
     ModelsSettings, PostProcessSettings, Settings, SoundCuesSettings, SttSettings, ThemeColors,
-    UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
+    ColorScheme, UiSettings, VadSettings, DEFAULT_THEME_FILE, WidgetSettings,
 };
 
 const VERSION: u32 = 2;
@@ -139,6 +139,7 @@ struct UiV2 {
     clear_on_start: bool,
     background_art: bool,
     language: String,
+    color_scheme: String,
     theme_file: PathBuf,
     /// `[ui.widget]`; a table, so it stays after the plain values.
     widget: WidgetV2,
@@ -274,6 +275,7 @@ impl From<&Settings> for FileV2 {
                 clear_on_start: s.ui.clear_on_start,
                 background_art: s.ui.background_art,
                 language: s.ui.language.clone(),
+                color_scheme: s.ui.color_scheme.code().to_owned(),
                 theme_file: s.ui.theme_file.clone(),
                 widget: WidgetV2 {
                     enabled: s.ui.widget.enabled,
@@ -342,6 +344,7 @@ impl From<FileV2> for Settings {
                 clear_on_start: f.ui.clear_on_start,
                 background_art: f.ui.background_art,
                 language: f.ui.language,
+                color_scheme: ColorScheme::from_code(&f.ui.color_scheme),
                 theme_file: f.ui.theme_file,
                 theme_colors: ThemeColors::default(),
                 widget: WidgetSettings {
@@ -527,6 +530,7 @@ min_silence_duration = 1.0
         s.selected_languages = vec!["de".into(), "uk".into()];
         s.capture.favorite_device = "Микрофон (USB Audio)".into();
         s.ui.background_art = false;
+        s.ui.color_scheme = ColorScheme::Contrast;
         s.ui.widget = WidgetSettings { enabled: true, always_on_top: false, position: Some([120.0, -40.5]) };
         s.models.root = PathBuf::from("M:/models");
         s.models.languages.insert("ru".into(), "qwen3".into());
@@ -535,6 +539,13 @@ min_silence_duration = 1.0
         assert!(!text.contains("model_dir") && !text.contains("stt_files"));
         assert!(text.contains("selected_languages"));
         assert_eq!(parse(&text).unwrap(), (s, Format::V2));
+    }
+
+    #[test]
+    fn unknown_color_scheme_falls_back_to_amber() {
+        let text = to_toml(&Settings::default()).unwrap().replace("color_scheme = \"amber\"", "color_scheme = \"nope\"");
+        assert!(text.contains("\"nope\""));
+        assert_eq!(parse(&text).unwrap().0.ui.color_scheme, ColorScheme::Amber);
     }
 
     #[test]

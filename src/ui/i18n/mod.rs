@@ -286,6 +286,10 @@ pub struct SettingsStrings {
     pub clear_on_start_desc: &'static str,
     pub background_art: &'static str,
     pub background_art_desc: &'static str,
+    pub color_scheme: &'static str,
+    pub color_scheme_desc: &'static str,
+    /// Names in `ColorScheme::ALL` order.
+    pub color_schemes: [&'static str; 5],
     pub sounds: &'static str,
     pub sounds_desc: &'static str,
     pub sound_on_copied: &'static str,

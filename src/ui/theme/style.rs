@@ -98,7 +98,7 @@ fn radius(x: f32) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::{Rgb, ThemeColors};
+    use crate::core::types::{ColorScheme, Rgb, ThemeColors};
 
     fn accent_override() -> ThemeColors {
         ThemeColors([("accent".to_owned(), Rgb { r: 0x4f, g: 0xc3, b: 0xf7 })].into())
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn default_style_is_dark_amber() {
-        let theme = UiTheme::new(&ThemeColors::default());
+        let theme = UiTheme::default();
         let style = build(&theme);
         assert!(style.visuals.dark_mode);
         assert_eq!(style.visuals.panel_fill, theme.palette.window);
@@ -116,8 +116,8 @@ mod tests {
 
     #[test]
     fn accent_override_reaches_every_accent_consumer() {
-        let amber = build(&UiTheme::new(&ThemeColors::default()));
-        let theme = UiTheme::new(&accent_override());
+        let amber = build(&UiTheme::default());
+        let theme = UiTheme::new(ColorScheme::Amber, &accent_override());
         let style = build(&theme);
         let accent = Color32::from_rgb(0x4f, 0xc3, 0xf7);
         let v = &style.visuals;
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn control_height_constant_reaches_controls() {
-        let mut theme = UiTheme::new(&ThemeColors::default());
+        let mut theme = UiTheme::default();
         assert_eq!(build(&theme).spacing.interact_size.y, theme.geometry.control_default);
         theme.geometry.control_default = 52.0;
         assert_eq!(build(&theme).spacing.interact_size.y, 52.0);

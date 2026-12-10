@@ -5,6 +5,7 @@ use eframe::egui::{self, RichText, Sense, Stroke, StrokeKind};
 use crate::ui::i18n::Strings;
 use crate::ui::theme::UiTheme;
 use crate::ui::view_model::{ModelState, SettingsSection, ViewModel};
+use crate::ui::widgets::button::Size;
 use crate::ui::widgets::icon_button::IconButton;
 use crate::ui::widgets::icons::{self, Icon};
 use crate::ui::widgets::mark;
@@ -14,19 +15,21 @@ use crate::ui::widgets::status_badge::{self, Tone};
 pub fn show(ui: &mut egui::Ui, vm: &mut ViewModel, theme: &UiTheme, s: &Strings) {
     let (sp, g, p, t) = (&theme.spacing, &theme.geometry, &theme.palette, &theme.typography);
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(g.control_default, g.control_default), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(g.control_primary, g.control_primary), Sense::hover());
         ui.painter().rect(rect, corner(g.radius_control), p.accent_soft, Stroke::new(g.stroke, p.accent), StrokeKind::Inside);
         paint_mark(ui, rect, vm, theme);
 
         ui.add_space(sp.xs);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            let text = ui.fonts_mut(|f| f.row_height(&egui::FontId::proportional(t.heading)) + f.row_height(&egui::FontId::proportional(t.caption)));
+            ui.add_space(((g.control_primary - text) / 2.0).max(0.0));
             ui.label(RichText::new(s.app_name).size(t.heading).color(p.text));
             ui.label(RichText::new(s.tagline).size(t.caption).color(p.muted));
         });
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if IconButton::new(Icon::Gear, s.settings).show(ui, theme).clicked() {
+            if IconButton::new(Icon::Gear, s.settings).size(Size::Primary).icon_scale(1.5).show(ui, theme).clicked() {
                 vm.settings_window = Some(SettingsSection::General);
             }
             let (tone, text, hint) = match &vm.model {

@@ -169,13 +169,12 @@ fn downloading(ui: &mut egui::Ui, theme: &UiTheme, s: &Strings, p: &DownloadProg
 mod tests {
     use super::*;
     use crate::core::error::CoreError;
-    use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
     use crate::ui::theme::style;
 
     fn overflow(transcript: &str, height: f32, lang: Lang) -> f32 {
         let ctx = egui::Context::default();
-        let theme = UiTheme::new(&ThemeColors::default());
+        let theme = UiTheme::default();
         style::install(&ctx, &theme);
         let s = lang.strings();
         let mut vm = ViewModel::default();

@@ -57,11 +57,10 @@ pub fn show(ui: &mut egui::Ui, theme: &UiTheme, selected: &mut bool, label: &str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
 
     #[test]
     fn selected_chip_has_an_accent_star() {
-        let p = UiTheme::new(&ThemeColors::default()).palette;
+        let p = UiTheme::default().palette;
         let on = colors(true, Interaction::Idle, &p);
         let off = colors(false, Interaction::Idle, &p);
         assert_ne!(on, off);

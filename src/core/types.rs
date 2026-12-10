@@ -184,11 +184,42 @@ pub struct UiSettings {
     pub background_art: bool,
     /// Interface language: "ru", "en", "de", "el" or "sk".
     pub language: String,
+    pub color_scheme: ColorScheme,
     /// Optional color overrides file; relative = next to the config. Empty = none.
     pub theme_file: PathBuf,
     /// Overrides read from `theme_file` at startup; not written back to the config.
     pub theme_colors: ThemeColors,
     pub widget: WidgetSettings,
+}
+
+/// A predefined palette of the whole interface.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColorScheme {
+    #[default]
+    Amber,
+    Green,
+    Blue,
+    Mono,
+    Contrast,
+}
+
+impl ColorScheme {
+    pub const ALL: [ColorScheme; 5] = [Self::Amber, Self::Green, Self::Blue, Self::Mono, Self::Contrast];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Amber => "amber",
+            Self::Green => "green",
+            Self::Blue => "blue",
+            Self::Mono => "mono",
+            Self::Contrast => "contrast",
+        }
+    }
+
+    /// Unknown codes fall back to the default.
+    pub fn from_code(code: &str) -> Self {
+        Self::ALL.into_iter().find(|s| s.code() == code).unwrap_or_default()
+    }
 }
 
 /// The floating widget: a small window with the record button and the audio level.
@@ -394,6 +425,7 @@ impl Default for Settings {
                 clear_on_start: true,
                 background_art: true,
                 language: "ru".into(),
+                color_scheme: ColorScheme::Amber,
                 theme_file: PathBuf::from(DEFAULT_THEME_FILE),
                 theme_colors: ThemeColors::default(),
                 widget: WidgetSettings::default(),

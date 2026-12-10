@@ -10,6 +10,7 @@ selected_languages = ["ru", "en"]  # offered on the main screen; from: ru en de 
 clear_on_start = true
 background_art = true        # koi illustration behind the transcript
 language = "ru"            # interface: ru | en | de | el | sk
+color_scheme = "amber"     # amber | green | blue | mono | contrast
 theme_file = "theme.toml"    # optional color overrides, next to this file; see theme.example.toml
 
 [features.capture]

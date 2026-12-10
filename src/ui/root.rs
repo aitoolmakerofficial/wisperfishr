@@ -7,7 +7,6 @@ use eframe::egui;
 use crate::core::bus::CommandSender;
 use crate::core::events::Event;
 use crate::core::onboarding::OnboardingSender;
-use crate::core::types::ThemeColors;
 
 use super::app::RustyfishApp;
 use super::onboarding::{self, view_model::OnboardingVm};
@@ -43,7 +42,7 @@ impl RootApp {
     }
 
     pub fn onboarding(ctx: &egui::Context, events: Receiver<Event>, commands: CommandSender, onboarding: OnboardingSender) -> Self {
-        let theme = UiTheme::new(&ThemeColors::default()).scaled(ONBOARDING_SCALE);
+        let theme = UiTheme::default().scaled(ONBOARDING_SCALE);
         style::install(ctx, &theme);
         let o = Onboarding { events, commands, onboarding, vm: OnboardingVm::default(), theme, sized: false };
         Self { screen: Screen::Onboarding(Box::new(o)) }

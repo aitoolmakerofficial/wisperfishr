@@ -13,9 +13,9 @@ use crate::core::version;
 use crate::core::error::HotkeyState;
 use crate::core::events::Command;
 use crate::ui::i18n::{quick_languages, SettingsStrings, Strings, SPEECH_LANGUAGES, UI_LANGUAGES};
-use crate::core::types::{ActiveDevice, DeviceSource, FileCheck};
+use crate::core::types::{ActiveDevice, ColorScheme, DeviceSource, FileCheck};
 use crate::core::llm_profiles as profiles;
-use crate::ui::theme::{style, UiTheme};
+use crate::ui::theme::{palette, style, UiTheme};
 use crate::ui::components::download_indicator;
 use crate::ui::view_model::{CatalogFilter, DownloadState, ModelState, SettingsSection, ViewModel};
 use crate::ui::widgets::button::{Button, Kind, Size};
@@ -76,10 +76,10 @@ pub fn show(ctx: &egui::Context, vm: &mut ViewModel, theme: &UiTheme, s: &String
     let settings_theme = theme.for_settings();
     let theme = &settings_theme;
     let (sp, g) = (&theme.spacing, &theme.geometry);
-    // Shrink to fit small windows; the card adds its own margin around the content.
+    // Full window height; the width shrinks to fit small windows. The card adds its own margin.
     let screen = ctx.content_rect().size();
     let room = |v: f32| (v - 2.0 * (sp.xl + sp.lg)).max(0.0);
-    let size = egui::vec2(g.settings_width.min(room(screen.x)), g.settings_height.min(room(screen.y)));
+    let size = egui::vec2(g.settings_width.min(room(screen.x)), room(screen.y));
 
     let modal = egui::Modal::new(egui::Id::unique("settings_window"))
         .frame(frame::card(theme))
@@ -292,6 +292,20 @@ fn general(ui: &mut egui::Ui, vm: &ViewModel, theme: &UiTheme, ss: &SettingsStri
     row(ui, theme, ss.clear_on_start, ss.clear_on_start_desc, |ui| {
         if toggle::switch(ui, theme, &mut clear, ss.clear_on_start, true).changed() {
             out.extend(vm.change_settings(|s| s.ui.clear_on_start = clear));
+        }
+    });
+    let mut scheme = st.ui.color_scheme;
+    let schemes: Vec<_> = ColorScheme::ALL
+        .into_iter()
+        .zip(ss.color_schemes)
+        .map(|(sc, name)| {
+            let p = palette(sc);
+            (sc, name.to_owned(), [p.window, p.accent])
+        })
+        .collect();
+    row(ui, theme, ss.color_scheme, ss.color_scheme_desc, |ui| {
+        if select::show_swatched(ui, theme, "color_scheme", &mut scheme, &schemes, theme.geometry.select_width).changed() {
+            out.extend(vm.change_settings(|s| s.ui.color_scheme = scheme));
         }
     });
     let mut art = st.ui.background_art;
@@ -1005,12 +1019,11 @@ fn about(ui: &mut egui::Ui, theme: &UiTheme, ss: &SettingsStrings) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::types::ThemeColors;
     use crate::ui::i18n::Lang;
 
     fn overflow(size: egui::Vec2, lang: Lang) -> f32 {
         let ctx = egui::Context::default();
-        let theme = UiTheme::new(&ThemeColors::default()).for_settings();
+        let theme = UiTheme::default().for_settings();
         style::install(&ctx, &theme);
         let s = lang.strings();
         let mut vm = ViewModel::default();
@@ -1036,11 +1049,11 @@ mod tests {
 
     #[test]
     fn footer_stays_inside_the_window() {
-        let theme = UiTheme::new(&ThemeColors::default());
+        let theme = UiTheme::default();
         let (g, sp) = (theme.geometry, theme.spacing);
         let room = |v: f32| v - 2.0 * (sp.xl + sp.lg);
         let smallest = egui::vec2(room(g.window_min_width), room(g.window_min_height));
-        for size in [egui::vec2(g.settings_width, g.settings_height), smallest] {
+        for size in [egui::vec2(g.settings_width, room(g.window_min_height)), egui::vec2(g.settings_width, 1200.0), smallest] {
             for lang in Lang::ALL {
                 let over = overflow(size, lang);
                 assert!(over <= 0.5, "{over} pt over the window at {size:?} ({lang:?})");
@@ -1051,7 +1064,7 @@ mod tests {
     #[test]
     fn section_titles_fit_the_sidebar() {
         let ctx = egui::Context::default();
-        let theme = UiTheme::new(&ThemeColors::default()).for_settings();
+        let theme = UiTheme::default().for_settings();
         style::install(&ctx, &theme);
         let (g, sp) = (theme.geometry, theme.spacing);
         let smallest = g.window_min_width - 2.0 * (sp.xl + sp.lg);
